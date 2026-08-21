@@ -399,13 +399,15 @@ export function useRepository() {
 		merged_branches: string[];
 		cleanup_keeps?: Record<string, boolean>;
 		archive_refusals?: Record<string, string>;
+		/** Worktree directory paths with a rebase/merge/cherry-pick/revert/bisect in progress. */
+		in_progress_worktrees: string[];
 	}> {
 		try {
 			return await invoke("get_repo_structure", { repoPath });
 		} catch (err) {
 			checkTccError(err, repoPath);
 			appLogger.warn("git", `Failed to get repo structure for ${repoPath}`, err);
-			return { worktree_paths: {}, detached_worktrees: [], merged_branches: [] };
+			return { worktree_paths: {}, detached_worktrees: [], merged_branches: [], in_progress_worktrees: [] };
 		}
 	}
 
