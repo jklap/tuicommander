@@ -905,8 +905,36 @@ const ClaudeUsageToggle: Component = () => {
 	);
 };
 
+/** Nullable per-agent override: an explicit "use global default" choice plus
+ *  On/Off, so a touched override can return to inheriting (same shape as
+ *  RepoWorktreeTab's BooleanOverride). */
+const AGENT_OVERRIDE_INHERIT = "__inherit__";
+const AgentBooleanOverride: Component<{
+	settingId: string;
+	label: string;
+	value: boolean | null;
+	fallback: boolean;
+	onChange: (value: boolean | null) => void;
+}> = (props) => (
+	<label class={a.toggleRow}>
+		<span>{props.label}</span>
+		<Select
+			data-setting-id={props.settingId}
+			aria-label={props.label}
+			value={props.value === null ? AGENT_OVERRIDE_INHERIT : String(props.value)}
+			onChange={(e) =>
+				props.onChange(e.currentTarget.value === AGENT_OVERRIDE_INHERIT ? null : e.currentTarget.value === "true")
+			}
+		>
+			<option value={AGENT_OVERRIDE_INHERIT}>Use global default ({props.fallback ? "On" : "Off"})</option>
+			<option value="true">On</option>
+			<option value="false">Off</option>
+		</Select>
+	</label>
+);
+
 /** Expandable agent row */
-const AgentRow: Component<{
+export const AgentRow: Component<{
 	agentType: AgentType;
 	detection: AgentAvailability | undefined;
 	onExpand?: (type: AgentType) => void;
@@ -1305,16 +1333,14 @@ const AgentRow: Component<{
 							configKey="agent_settings.intent_tab_title"
 							value={configStore.state.agents[props.agentType]?.intent_tab_title ?? null}
 						>
-							<div class={a.expandedSection}>
-								<label class={a.toggleRow} onClick={(e) => e.stopPropagation()}>
-									<Switch
-										role="checkbox"
-										data-setting-id="agents.agents.{key}.intent_tab_title"
-										checked={configStore.getIntentTabTitle(props.agentType) ?? true}
-										onChange={(e) => configStore.setIntentTabTitle(props.agentType, e.currentTarget.checked)}
-									/>
-									<span>Track agent intent</span>
-								</label>
+							<div class={a.expandedSection} onClick={(e) => e.stopPropagation()}>
+								<AgentBooleanOverride
+									settingId="agents.agents.{key}.intent_tab_title"
+									label="Track agent intent"
+									value={configStore.getIntentTabTitle(props.agentType) ?? null}
+									fallback={true}
+									onChange={(v) => configStore.setIntentTabTitle(props.agentType, v ?? undefined)}
+								/>
 								<p class={s.hint}>
 									Ask the model to emit <code>intent:</code> markers at task start and phase changes. The current intent
 									appears in the terminal Context bar and may update the tab name. Turn off if parsing misbehaves on
@@ -1352,16 +1378,14 @@ const AgentRow: Component<{
 							configKey="agent_settings.suggest_followups"
 							value={configStore.state.agents[props.agentType]?.suggest_followups ?? null}
 						>
-							<div class={a.expandedSection}>
-								<label class={a.toggleRow} onClick={(e) => e.stopPropagation()}>
-									<Switch
-										role="checkbox"
-										data-setting-id="agents.agents.{key}.suggest_followups"
-										checked={configStore.getSuggestFollowups(props.agentType) ?? settingsStore.state.suggestFollowups}
-										onChange={(e) => configStore.setSuggestFollowups(props.agentType, e.currentTarget.checked)}
-									/>
-									<span>Show suggested follow-ups</span>
-								</label>
+							<div class={a.expandedSection} onClick={(e) => e.stopPropagation()}>
+								<AgentBooleanOverride
+									settingId="agents.agents.{key}.suggest_followups"
+									label="Show suggested follow-ups"
+									value={configStore.getSuggestFollowups(props.agentType) ?? null}
+									fallback={settingsStore.state.suggestFollowups}
+									onChange={(v) => configStore.setSuggestFollowups(props.agentType, v ?? undefined)}
+								/>
 								<p class={s.hint}>
 									Emit <code>suggest:</code> markers for clickable follow-up actions
 								</p>
