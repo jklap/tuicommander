@@ -77,7 +77,9 @@ async fn background_work_cleared_by_process_snapshot_pushes_idle_state() {
     })
     .await;
     assert_eq!(
-        pushed.as_ref().and_then(|snapshot| snapshot.agent_state.as_deref()),
+        pushed
+            .as_ref()
+            .and_then(|snapshot| snapshot.agent_state.as_deref()),
         Some("idle"),
         "clients must receive the idle snapshot the server now reports"
     );
@@ -199,7 +201,9 @@ async fn every_session_input_setter_publishes_its_snapshot_change() {
                 set_background_work(state, sid);
                 set_native_state(state, sid, NativeActivity::Busy);
             },
-            |state, sid| transition_explicit_shell_state(state, sid, SHELL_IDLE, "idle", true),
+            |state, sid| {
+                let _ = transition_explicit_shell_state(state, sid, SHELL_IDLE, "idle", true);
+            },
         ),
         (
             "hook activity ends a flagged stall",

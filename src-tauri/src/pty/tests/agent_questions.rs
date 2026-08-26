@@ -1482,6 +1482,116 @@ fn cc_no_bullet_not_tool_call() {
     assert!(!is_cc_tool_call_header("plain text"));
 }
 
+// --- synthesize_cc_block_events tests (fallback block source) ---
+
+fn header_row(row_index: usize, tool: &str) -> ChangedRow {
+    ChangedRow {
+        row_index,
+        text: format!("⏺ {tool}(args)"),
+    }
+}
+
+/// Extract `(action, line)` from an `AgentBlock` event, panicking on any
+/// other variant — keeps the assertions below readable.
+fn agent_block(event: &ParsedEvent) -> (&str, i64) {
+    match event {
+        ParsedEvent::AgentBlock { action, line, .. } => (action.as_str(), *line),
+        other => panic!("expected AgentBlock, got {other:?}"),
+    }
+}
+
+#[test]
+fn cc_block_end_carries_next_header_line_not_previous_start() {
+    // The regression this fixes: end used to carry `prev` (the previous
+    // block's own start line), giving every synthesized block
+    // `endLine === promptLine`.
+    let mut last = None;
+    let rows = vec![header_row(3, "Read"), header_row(9, "Edit")];
+    let events = synthesize_cc_block_events(&rows, 100, true, 0, &mut last);
+    assert_eq!(events.len(), 3);
+    assert_eq!(agent_block(&events[0]), ("start", 103));
+    assert_eq!(agent_block(&events[1]), ("end", 109));
+    assert_ne!(
+        agent_block(&events[1]).1,
+        103,
+        "end must not be the previous start"
+    );
+    assert_eq!(agent_block(&events[2]), ("start", 109));
+    assert_eq!(last, Some(109));
+}
+
+#[test]
+fn cc_block_end_is_exclusive_so_fold_count_is_positive() {
+    let mut last = Some(50);
+    let rows = vec![header_row(4, "Bash")];
+    let events = synthesize_cc_block_events(&rows, 100, true, 0, &mut last);
+    let end_line = events
+        .iter()
+        .find_map(|e| match e {
+            ParsedEvent::AgentBlock { action, line, .. } if action == "end" => Some(*line),
+            _ => None,
+        })
+        .expect("expected an end event");
+    // foldStart = promptLine + 1 = 51; must be strictly less than endLine.
+    assert!(end_line > 51, "endLine {end_line} must exceed foldStart 51");
+}
+
+#[test]
+fn cc_block_teardown_uses_cursor_line_not_block_start() {
+    let mut last = Some(50);
+    let events = synthesize_cc_block_events(&[], 100, false, 180, &mut last);
+    assert_eq!(events.len(), 1);
+    assert_eq!(agent_block(&events[0]), ("end", 180));
+    assert_eq!(last, None, "teardown must clear the dangling block");
+}
+
+#[test]
+fn cc_block_end_never_precedes_its_start_when_abs_lines_regress() {
+    // Once scrollback saturates, history_size stops growing while
+    // row_index keeps cycling, so abs_line is not globally monotonic.
+    let mut last = Some(200);
+    let rows = vec![header_row(50, "Bash")]; // abs_line = 100 + 50 = 150 < 200
+    let events = synthesize_cc_block_events(&rows, 100, true, 0, &mut last);
+    assert_eq!(events.len(), 2, "expected an end event and a start event");
+    assert_eq!(
+        agent_block(&events[0]),
+        ("end", 201),
+        "must clamp to prev + 1, never end < start"
+    );
+    // The new block's start must not precede the end just emitted for the
+    // block it closed — an unclamped start here would overlap the two.
+    assert_eq!(
+        agent_block(&events[1]),
+        ("start", 201),
+        "the new block's start must not regress behind the end it follows"
+    );
+    assert_eq!(
+        last,
+        Some(201),
+        "last_agent_block_line must track the clamped start, not the raw abs_line"
+    );
+}
+
+#[test]
+fn cc_block_dedups_repeated_header_on_same_line() {
+    let mut last = Some(150);
+    let rows = vec![header_row(50, "Bash")]; // abs_line = 100 + 50 = 150 == last
+    let events = synthesize_cc_block_events(&rows, 100, true, 0, &mut last);
+    assert!(
+        events.is_empty(),
+        "repeated header on the same line must not re-start"
+    );
+    assert_eq!(last, Some(150));
+}
+
+#[test]
+fn cc_block_teardown_with_no_active_block_emits_nothing() {
+    let mut last = None;
+    let events = synthesize_cc_block_events(&[], 100, false, 180, &mut last);
+    assert!(events.is_empty());
+    assert_eq!(last, None);
+}
+
 #[test]
 fn cleanup_session_clears_transient_session_maps() {
     use std::sync::atomic::{AtomicU8, AtomicU64};
@@ -1505,6 +1615,18 @@ fn cleanup_session_clears_transient_session_maps() {
         .term_aliases
         .insert(sid.to_string(), "alias".to_string());
     state.session_maps.exit_codes.insert(sid.to_string(), 0);
+    state
+        .session_maps
+        .has_osc133_integration
+        .insert(sid.to_string(), ());
+    state
+        .session_maps
+        .has_tuic_state_integration
+        .insert(sid.to_string(), ());
+    state
+        .session_maps
+        .turn_error_flags
+        .insert(sid.to_string(), ());
 
     cleanup_session(sid, &state);
 
@@ -1514,6 +1636,21 @@ fn cleanup_session_clears_transient_session_maps() {
     assert!(!state.session_maps.last_output_ms.contains_key(sid));
     assert!(!state.session_maps.term_aliases.contains_key(sid));
     assert!(!state.session_maps.exit_codes.contains_key(sid));
+    assert!(
+        !state.session_maps.has_osc133_integration.contains_key(sid),
+        "must not leak a permanent entry per session UUID"
+    );
+    assert!(
+        !state
+            .session_maps
+            .has_tuic_state_integration
+            .contains_key(sid),
+        "must not leak a permanent entry per session UUID"
+    );
+    assert!(
+        !state.session_maps.turn_error_flags.contains_key(sid),
+        "must not leak a pending failure flag past session teardown"
+    );
 }
 
 #[test]
@@ -2170,7 +2307,7 @@ async fn critic_1302_hook_busy_after_a_dismissed_question_is_honoured() {
     let (state, silence, processor) = replay_claude_askuser_esc(sid).await;
     assert_eq!(shell_of(&state, sid), SHELL_IDLE);
 
-    processor.handle_tuic_state("busy", sid, &state);
+    let _ = processor.handle_tuic_state("busy", sid, 0, &state);
     assert_eq!(
         shell_of(&state, sid),
         SHELL_BUSY,
@@ -2178,7 +2315,7 @@ async fn critic_1302_hook_busy_after_a_dismissed_question_is_honoured() {
     );
     assert!(silence.lock().hook_busy());
 
-    processor.handle_tuic_state("idle", sid, &state);
+    let _ = processor.handle_tuic_state("idle", sid, 0, &state);
     assert_eq!(shell_of(&state, sid), SHELL_IDLE);
 }
 
@@ -2188,7 +2325,7 @@ async fn critic_1302_hook_busy_after_a_dismissed_question_is_honoured() {
 async fn critic_1302_decline_text_without_a_pending_question_leaves_busy_alone() {
     let sid = "critic-1302-quote";
     let (state, silence, mut processor) = replay_claude_askuser_esc(sid).await;
-    processor.handle_tuic_state("busy", sid, &state);
+    let _ = processor.handle_tuic_state("busy", sid, 0, &state);
     assert_eq!(shell_of(&state, sid), SHELL_BUSY);
 
     processor.process_chunk(

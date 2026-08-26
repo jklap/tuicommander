@@ -86,6 +86,8 @@
   "terminal_renderer": "webgl",
   "show_block_timestamps": true,
   "show_scrollbar_marks": true,
+  "show_block_marks": true,
+  "show_prompt_marks": true,
   "block_folding_enabled": true,
   "index_strategy": "active_and_switch",
   "index_memory_budget_mb": 1024,

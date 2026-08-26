@@ -1880,6 +1880,18 @@ fn tombstone_transient_cleanup_removes_swarm_maps() {
     );
     state.agent_inbox.entry(sid.to_string()).or_default();
     state.agent_inbox_evictions.insert(sid.to_string(), 2);
+    state
+        .session_maps
+        .has_osc133_integration
+        .insert(sid.to_string(), ());
+    state
+        .session_maps
+        .has_tuic_state_integration
+        .insert(sid.to_string(), ());
+    state
+        .session_maps
+        .turn_error_flags
+        .insert(sid.to_string(), ());
 
     release_live_state(sid, &state);
 
@@ -1909,6 +1921,25 @@ fn tombstone_transient_cleanup_removes_swarm_maps() {
     assert!(!state.peer_agents.contains_key(sid));
     assert!(!state.agent_inbox.contains_key(sid));
     assert!(!state.agent_inbox_evictions.contains_key(sid));
+    // A session that exits normally (as opposed to explicit close/kill)
+    // must not leave these markers behind — each is keyed by UUID with
+    // no other reaper, so a leak here is permanent for the process
+    // lifetime, not just until the next session reuses the id.
+    assert!(
+        !state.session_maps.has_osc133_integration.contains_key(sid),
+        "must not leak a permanent entry per session UUID on normal exit"
+    );
+    assert!(
+        !state
+            .session_maps
+            .has_tuic_state_integration
+            .contains_key(sid),
+        "must not leak a permanent entry per session UUID on normal exit"
+    );
+    assert!(
+        !state.session_maps.turn_error_flags.contains_key(sid),
+        "must not leak a pending failure flag past a normal session exit"
+    );
 }
 
 fn completed_agent_session(state: &crate::state::AppState, sid: &str) {
@@ -4110,6 +4141,8 @@ fn exit_and_reap_leave_no_entry_in_any_session_map() {
         messaging_channels: _,
         pty_event_channels,
         has_osc133_integration,
+        has_tuic_state_integration,
+        turn_error_flags,
         term_aliases,
         // Keyed by repository name: an alias prefix outlives every session.
         term_alias_counters: _,
@@ -4147,6 +4180,8 @@ fn exit_and_reap_leave_no_entry_in_any_session_map() {
     session_parent.insert(key(), "parent-sess".into());
     pty_event_channels.insert(key(), tokio::sync::broadcast::channel(4).0);
     has_osc133_integration.insert(key(), ());
+    has_tuic_state_integration.insert(key(), ());
+    turn_error_flags.insert(key(), ());
     term_aliases.insert(key(), "tc-1".into());
     session_visibility.insert(key(), true);
     #[cfg(unix)]
@@ -4197,6 +4232,11 @@ fn exit_and_reap_leave_no_entry_in_any_session_map() {
             "has_osc133_integration",
             has_osc133_integration.contains_key(sid),
         ),
+        (
+            "has_tuic_state_integration",
+            has_tuic_state_integration.contains_key(sid),
+        ),
+        ("turn_error_flags", turn_error_flags.contains_key(sid)),
         ("term_aliases", term_aliases.contains_key(sid)),
         ("session_visibility", session_visibility.contains_key(sid)),
         ("marker_stats", marker_stats.contains_key(sid)),

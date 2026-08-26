@@ -51,7 +51,7 @@ import { LastPromptBar } from "./LastPromptBar";
 import { trackQuestionReminder } from "./questionReminder";
 import s from "./Terminal.module.css";
 import { ChatViewFallbackBanner, TerminalChatView, ViewModeToggle } from "./TerminalChatView";
-import { TerminalSearch } from "./TerminalSearch";
+import { TerminalSearch, type TerminalSearchRef } from "./TerminalSearch";
 import { queueTerminalScroll } from "./terminalScrollQueue";
 import {
 	isTerminalVisible,
@@ -93,7 +93,7 @@ type ParsedEvent =
 	| { type: "active-subtasks"; count: number; task_type: string }
 	| { type: "shell-state"; state: "busy" | "idle" }
 	| { type: "agent-session-conflict"; matched_text: string; kind: "in-use" | "not-found" }
-	| { type: "agent-block"; action: "start" | "end"; line: number; exit_code?: number };
+	| { type: "agent-block"; action: "start" | "end"; line: number; exit_code?: number; prompt_text?: string | null };
 
 export interface TerminalProps {
 	onOpenSettings?: (tab?: string) => void;
@@ -209,6 +209,7 @@ export const Terminal: Component<TerminalProps> = (props) => {
 	const [spawnError, setSpawnError] = createSignal<string | null>(null);
 
 	const [canvasTerminalRef, setCanvasTerminalRef] = createSignal<CanvasTerminalRef | undefined>();
+	const [terminalSearchRef, setTerminalSearchRef] = createSignal<TerminalSearchRef | undefined>();
 	let pendingCanvasFocus = false;
 	let chatSearchRef: TranscriptSearchRef | undefined;
 	/** The transcript's own jump to the end, the same action as its "New text below" control. */
@@ -649,7 +650,7 @@ export const Terminal: Component<TerminalProps> = (props) => {
 					break;
 				case "agent-block": {
 					if (parsed.action === "start") {
-						terminalsStore.handleOsc133(props.id, "A", parsed.line);
+						terminalsStore.handleOsc133(props.id, "A", parsed.line, undefined, parsed.prompt_text ?? null);
 					} else if (parsed.action === "end") {
 						terminalsStore.handleOsc133(props.id, "D", parsed.line, parsed.exit_code ?? undefined);
 					}
@@ -1200,6 +1201,8 @@ export const Terminal: Component<TerminalProps> = (props) => {
 		scrollToLine: (lineIndex: number) => {
 			if (sessionId) invoke("terminal_scroll_to", { sessionId, line: lineIndex }).catch(() => {});
 		},
+		scrollToBlock: (direction: "previous" | "next") => canvasTerminalRef()?.scrollToBlock(direction),
+		toggleBlockFold: () => canvasTerminalRef()?.toggleBlockFoldAtViewport(),
 		scrollToTop: () => {
 			const sid = sessionId;
 			if (sid) {
@@ -1243,6 +1246,7 @@ export const Terminal: Component<TerminalProps> = (props) => {
 			return invoke("terminal_get_lines", { sessionId, start: startLine, end: endLine }) as Promise<string[]>;
 		},
 		paste: (text: string) => canvasTerminalRef()?.paste(text),
+		toggleSearchBlockScope: () => terminalSearchRef()?.toggleBlockScope(),
 	};
 
 	onMount(() => {
@@ -1488,6 +1492,7 @@ export const Terminal: Component<TerminalProps> = (props) => {
 						closeSearchBar();
 						canvasTerminalRef()?.focus();
 					}}
+					onRef={setTerminalSearchRef}
 				/>
 				{/* keyed: pass sessionId as a stable string value, NOT the Show's reactive
 				    accessor. CanvasTerminal's onFrame (and ~35 other async IPC handlers) re-read

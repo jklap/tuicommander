@@ -1392,8 +1392,10 @@ mod tests {
         );
         let wire = serde_json::to_value(&structure).unwrap();
         let object = wire.as_object().unwrap();
-        // inventory (3 flattened fields) + merged_branches + cleanup_keeps (3282-afeb).
-        assert_eq!(object.len(), 5);
+        // inventory (3 flattened fields) + merged_branches + cleanup_keeps (3282-afeb)
+        // + in_progress_worktrees.
+        assert_eq!(object.len(), 6);
+        assert!(wire["in_progress_worktrees"].is_array());
         assert!(wire["worktree_paths"].is_object());
         assert!(wire["cleanup_keeps"].is_object());
         assert_eq!(wire["detached_worktrees"][0]["head"], expected_head);
