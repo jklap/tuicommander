@@ -267,7 +267,7 @@ accept a self-announced owner.
 1. Read raw bytes from PTY master (up to 64KB buffer for natural burst batching)
 2. Push through `Utf8ReadBuffer` — accumulates bytes until valid UTF-8 boundary, returns safe string
 3. Push through `EscapeAwareBuffer` — holds incomplete ANSI escape sequences (CSI, OSC, etc.)
-4. Feed into `VtLogBuffer` for VT100-aware changed-row parsing and primary-screen log extraction (mobile/MCP consumers). Kitty keyboard sequences reach it unchanged: the VT owns the flag stack, answers `CSI ? u`, and publishes the active flags in the frame `keyboard_flags` byte. The same byte carries the xterm modifyOtherKeys level (bits 6-7); the cursor byte carries DECCKM (bit 1)
+4. Feed into `VtLogBuffer` for VT100-aware changed-row parsing and primary-screen log extraction (mobile/MCP consumers). Kitty keyboard sequences reach it unchanged: the VT owns the flag stack, answers `CSI ? u`, and publishes the active flags in the frame `keyboard_flags` byte. The same byte carries the xterm modifyOtherKeys level (bits 6-7); the cursor byte carries DECCKM (bit 1) and the DECSCUSR steady (non-blinking) flag (bit 2)
 5. Write to `OutputRingBuffer` (2 MB circular buffer for MCP access — `OUTPUT_RING_BUFFER_CAPACITY`)
 6. Serialize parsed events once with `serde_json::to_value` — reused for both Tauri IPC and event bus (avoids double serialization)
 7. Broadcast to WebSocket clients (if any connected)
@@ -287,6 +287,7 @@ For a managed Claude child with workspace trust acceptance enabled, the rendered
 
 The same per-session policy (`managed_first_run`) covers every managed child: an `agent spawn` child and a workflow-launched agent use one spawn path. A managed Claude child also answers the external `CLAUDE.md` imports dialog with its default **No, disable external imports** (Enter), once, with the `Esc to cancel` footer or the `Esc to disable` footer of Claude Code 2.1.339 (`claude-startup-3428.tcap`). The added-directory picker (`Esc to exit`) is not answered. A trust or imports dialog painted before the foreground agent is detected is answered when the identity arrives, without a new screen change (`startup_dialog::recover_after_identity`). A first-run dialog that TUIC does not answer (its `Enter to confirm · Esc to cancel` footer is the last row, and it is not a known dialog with its default selection, or trust acceptance is off) sets `awaiting_input` with the dialog text. The parent receives the usual `awaiting_input` notice with that text, and a workflow run shows its awaiting-input incident. Recorded in `claude-first-run-3017.tcap` (Claude Code 2.1.322).
 
+**Cursor-up clamping** — there is no reader-thread-level clamp on `ESC[nA` (cursor up) / `ESC[nF` (cursor previous line) sequences; a `clamp_cursor_up()` function used to fill that role but no longer exists. Cursor bounds are enforced by the terminal grid itself (`alacritty_terminal`'s `Term::move_up`/`move_up_and_cr`, driven from `terminal_grid.rs`), which clamps to the screen's top line.
 
 **Pause behavior:** When `paused` flag is set (`AtomicBool`), the reader thread sleeps in 10 ms slices instead of reading. This prevents output flooding during background operations.
 

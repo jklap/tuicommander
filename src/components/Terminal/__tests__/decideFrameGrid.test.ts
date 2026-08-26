@@ -43,6 +43,7 @@ function makeFrame(opts: {
 		modifyOtherKeys: 0,
 		appCursorKeys: false,
 		altScreen: opts.altScreen ?? false,
+		cursorSteady: false,
 		bell: false,
 		mouseMode: 0,
 		sgrMouse: false,
