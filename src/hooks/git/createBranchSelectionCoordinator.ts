@@ -74,6 +74,8 @@ export function createBranchSelectionCoordinator(deps: BranchSelectionCoordinato
 			// worktree has its own path, everything else is the repo checkout.
 			cwd: branch?.worktreePath || repoPath,
 			awaitingInput: null,
+			// `tuicSession` must stay a bare canonical UUID for the
+			// backend's `is_valid_uuid` prompt-injection guard.
 			tuicSession: randomUuid(),
 		});
 		if (label) terminalsStore.update(id, { nameIsCustom: true });
@@ -142,6 +144,8 @@ export function createBranchSelectionCoordinator(deps: BranchSelectionCoordinato
 				name: terminal.name,
 				cwd: terminal.cwd,
 				awaitingInput: null,
+				// `tuicSession` must stay a bare canonical UUID for the
+				// backend's `is_valid_uuid` prompt-injection guard.
 				tuicSession: terminal.tuicSession ?? randomUuid(),
 				restoredIdentity: Boolean(terminal.tuicSession),
 				agentType: terminal.agentType ?? null,

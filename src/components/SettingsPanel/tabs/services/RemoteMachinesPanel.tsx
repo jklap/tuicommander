@@ -197,6 +197,8 @@ export const RemoteMachinesPanel: Component = () => {
 					: { type: "Direct", url: f.directUrl.trim() };
 
 		const conn: RemoteConnection = {
+			// The backend's `validate()` requires `id` to be a bare
+			// UUID (`Uuid::parse_str`), rejecting anything else.
 			id: randomUuid(),
 			name,
 			transport,

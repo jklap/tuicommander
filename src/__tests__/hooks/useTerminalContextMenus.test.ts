@@ -12,7 +12,7 @@ const { mockAgentConfigs, mockRemoteAgentConfigs, mockContextActions, mockTermin
 			get: vi.fn(),
 			update: vi.fn(),
 		},
-		mockWriteClipboard: vi.fn(),
+		mockWriteClipboard: vi.fn().mockResolvedValue(undefined),
 		mockRpc: vi.fn(),
 	}));
 
@@ -300,6 +300,25 @@ describe("useTerminalContextMenus", () => {
 				launchTitlePending: true,
 			}),
 		);
+	});
+
+	it("logs instead of throwing when Copy Block Output's clipboard write is denied", async () => {
+		const err = new DOMException("Write permission denied.", "NotAllowedError");
+		mockWriteClipboard.mockRejectedValueOnce(err);
+		const warnSpy = vi.spyOn(appLogger, "warn").mockImplementation(() => {});
+		mockTerminals.state.activeId = "term-1";
+		mockTerminals.get.mockReturnValue({
+			commandBlocks: [{ executionLine: 10, endLine: 13 }],
+			ref: { getBufferLines: vi.fn().mockResolvedValue(["output", ""]) },
+		});
+		const items = useTerminalContextMenus(createOptions() as never).getContextMenuItems();
+
+		await items.find((item) => item.label === "Copy Block Output")?.action();
+
+		await vi.waitFor(() => {
+			// Main already catches this (dual-landed); its log line is the contract.
+			expect(warnSpy).toHaveBeenCalledWith("terminal", "Copy Block Output failed", { error: String(err) });
+		});
 	});
 
 	it("creates and configures a branch terminal from the sidebar agent action", async () => {

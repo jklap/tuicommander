@@ -416,6 +416,8 @@ export const UpstreamMcpPanel: Component = () => {
 					};
 
 		const server: UpstreamMcpServer = {
+			// The backend's `UpstreamMcpServer.id` field is documented
+			// as a UUID.
 			id: randomUuid(),
 			name: f.name.trim(),
 			transport,

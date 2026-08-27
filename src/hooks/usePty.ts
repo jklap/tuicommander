@@ -17,6 +17,9 @@ import { browserCreatedSessions } from "./useAppInit";
  *  decide whether `write_pty` needs its per-session queue. */
 function preRegisterBrowserSessionId(command: string, args: Record<string, unknown>): string | undefined {
 	if (isTauri() && !owningConnectionFor(command, args)) return undefined;
+	// This id becomes the PTY's `$TUIC_SESSION` and is filtered
+	// through the backend's `is_valid_uuid` gate, which rejects anything that
+	// isn't a bare canonical UUID.
 	const id = randomUuid();
 	browserCreatedSessions.add(id);
 	return id;
