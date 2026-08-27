@@ -4240,6 +4240,7 @@ fn exit_and_reap_leave_no_entry_in_any_session_map() {
         session_state_events: _,
         slash_mode,
         last_output_ms,
+        scrollback_capture_marks,
         last_input_ms,
         shell_states,
         terminal_rows,
@@ -4284,6 +4285,7 @@ fn exit_and_reap_leave_no_entry_in_any_session_map() {
     hook_generations.insert(key(), 1);
     slash_mode.insert(key(), AtomicBool::new(true));
     last_output_ms.insert(key(), AtomicU64::new(1));
+    scrollback_capture_marks.insert(key(), 1);
     last_input_ms.insert(key(), AtomicU64::new(1));
     shell_states.insert(key(), AtomicU8::new(1));
     terminal_rows.insert(key(), AtomicU16::new(24));
@@ -4324,6 +4326,10 @@ fn exit_and_reap_leave_no_entry_in_any_session_map() {
         ("hook_generations", hook_generations.contains_key(sid)),
         ("slash_mode", slash_mode.contains_key(sid)),
         ("last_output_ms", last_output_ms.contains_key(sid)),
+        (
+            "scrollback_capture_marks",
+            scrollback_capture_marks.contains_key(sid),
+        ),
         ("last_input_ms", last_input_ms.contains_key(sid)),
         ("shell_states", shell_states.contains_key(sid)),
         ("terminal_rows", terminal_rows.contains_key(sid)),
