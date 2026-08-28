@@ -1,4 +1,5 @@
 import { globalWorkspaceStore } from "../stores/globalWorkspace";
+import { rateLimitStore } from "../stores/ratelimit";
 import { repositoriesStore } from "../stores/repositories";
 import { terminalsStore } from "../stores/terminals";
 import { getSessionConnection } from "../transportRuntime";
@@ -145,4 +146,50 @@ export function buildActivitySnapshot(): ActivitySnapshot {
 	const idleSortKey = (id: string): number | null => rowById.get(id)?.idleSince ?? null;
 	const order = reconcileActivityOrder(snapshotSpine, ids, isWorking, idleSortKey);
 	return { terminals: order.map((id) => rowById.get(id)).filter((r): r is ActivityTerminalRow => !!r) };
+}
+
+/** One attached terminal, as summarized for a removal-confirmation dialog. */
+export interface BranchActivityTerminal {
+	id: string;
+	agentType: string | null;
+	label: string;
+}
+
+/** Whether a branch's worktree has anything attached, and what it's doing.
+ *
+ *  `isBusy` mirrors the backend's live-session gate exactly: it is true
+ *  whenever ANY terminal is attached, not only when one is actively working —
+ *  the 2026-08-26 incident's worktree was deleted while an idle plain shell
+ *  sat in it, not a busy agent. `terminals` gives a removal dialog something
+ *  more specific to show than a bare count. */
+export interface BranchActivitySummary {
+	terminalCount: number;
+	isBusy: boolean;
+	terminals: BranchActivityTerminal[];
+}
+
+const REMOVAL_DIALOG_CLASS_NAMES = { error: "", waiting: "", working: "", background: "", idle: "" };
+
+/** Build a [`BranchActivitySummary`] for `terminalIds` (a branch's attached
+ *  terminal ids, i.e. `BranchState.terminals`). Labels come from the same
+ *  `sessionActivity` + `terminalStatusLabel` pair the dashboard uses, so the
+ *  removal-confirmation gate, the sidebar, and the Worktree Manager can never
+ *  disagree about what a terminal is doing. */
+export function branchActivitySummary(terminalIds: string[]): BranchActivitySummary {
+	const terminals: BranchActivityTerminal[] = [];
+	for (const id of terminalIds) {
+		const t = terminalsStore.get(id);
+		// Rate limiting is not a SessionActivity on main, but it is what a user most
+		// needs to know before removing an agent's checkout, so it wins here.
+		const label =
+			t?.sessionId && rateLimitStore.isRateLimited(t.sessionId)
+				? "Rate limited"
+				: terminalStatusLabel(t?.sessionActivity, REMOVAL_DIALOG_CLASS_NAMES).label;
+		terminals.push({ id, agentType: t?.agentType ?? null, label });
+	}
+	return {
+		terminalCount: terminalIds.length,
+		isBusy: terminalIds.length > 0,
+		terminals,
+	};
 }
