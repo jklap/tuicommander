@@ -2634,7 +2634,7 @@ fn inline_tui_output_counts_as_growth_with_a_frozen_log_total() {
     }
     let total = inline.total_lines();
     assert!(
-        vt_output_grew(&inline, total, total),
+        vt_output_grew(inline.is_alternate_screen(), inline.is_mouse_reporting(), total, total),
         "inline TUI chunk read as a repaint"
     );
 
@@ -2644,7 +2644,7 @@ fn inline_tui_output_counts_as_growth_with_a_frozen_log_total() {
     }
     let total = plain.total_lines();
     assert!(
-        !vt_output_grew(&plain, total, total),
+        !vt_output_grew(plain.is_alternate_screen(), plain.is_mouse_reporting(), total, total),
         "a plain repaint must not count as growth"
     );
 }

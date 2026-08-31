@@ -153,6 +153,16 @@ button[data-control-layout="row"].cardMain {
   transition: transform 0.3s ease;
 }
 
+.progressFill[data-kind="error"] {
+  background: var(--error);
+  animation: none;
+}
+
+.progressFill[data-kind="warning"] {
+  background: var(--warning);
+  animation: none;
+}
+
 .usageLabel {
   font-size: 13px;
   color: var(--fg-secondary);

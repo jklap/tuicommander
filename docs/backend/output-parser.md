@@ -74,14 +74,23 @@ OSC 9;4 progress indicator:
 
 ```rust
 ParsedEvent::Progress {
-    state: u8,  // 0=remove, 1=set, 2=error, 3=indeterminate, 4=warning
-    value: u8,  // 0-100 progress percentage
+    state: u8,           // 0=remove, 1=normal, 2=error, 3=indeterminate, 4=warning
+    value: Option<u8>,   // 0-100 progress percentage; None when the emitter sent no
+                          // digits (states 2/3/4 may omit it)
 }
 ```
 
 The value is optional, as in ConEmu: Claude Code sends `9;4;3;` and `9;4;0;`
 with an empty value and grok sends `9;4;1;-1`. An empty or missing value reads
 as 0; a negative value on a normal report (state 1) is indeterminate (state 3).
+
+The parser stays raw: it passes `value` through for every state, as `None`
+when empty, missing or negative. The durable per-session snapshot
+(`state::SessionState.progress`, a `ProgressInfo { kind, value }`) is where
+indeterminate's value is forced to `None` — it has no meaningful percentage.
+The clients render normal/error/warning as a solid fill at `value`% (full
+width if `value` is absent; error and warning in their own colors) and show no
+bar for indeterminate: the activity indicator already says the agent works.
 
 ### Question
 

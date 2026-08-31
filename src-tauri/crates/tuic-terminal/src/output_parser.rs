@@ -90,8 +90,11 @@ pub enum ParsedEvent {
     },
     #[serde(rename = "progress")]
     Progress {
-        state: u8, // 0=remove, 1=normal, 2=error, 3=indeterminate
-        value: u8, // 0-100
+        state: u8, // 0=remove, 1=normal, 2=error, 3=indeterminate, 4=warning
+        // None when the emitter sent no digits (e.g. `\x1b]9;4;2;\x07`), which
+        // states 2/3/4 may legitimately do. Clamped to 100 when present.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        value: Option<u8>,
     },
     /// Agent is waiting for user input (question, confirmation, menu)
     #[serde(rename = "question")]
@@ -1018,9 +1021,11 @@ fn ae(name: &'static str, pattern: &str, error_kind: &'static str) -> ApiErrorPa
 ///
 /// The value is optional (ConEmu semantics). Agents rely on that: Claude Code
 /// sends `9;4;3;` and `9;4;0;` with an empty value and grok sends `9;4;1;-1`.
-/// An empty or missing value is absent and reads as 0. A negative value on a
-/// normal report (state 1) is indeterminate: grok sends `1;-1` while it works,
-/// and a negative percentage has no other meaning.
+/// An empty, missing or negative value is absent (`None`). A negative value on
+/// a normal report (state 1) is indeterminate: grok sends `1;-1` while it
+/// works, and a negative percentage has no other meaning. The value is parsed
+/// as `u16` before clamping so an out-of-range value (e.g. "999") still clamps
+/// to 100 instead of failing to parse.
 pub fn parse_osc94(text: &str) -> Option<ParsedEvent> {
     // Fast path: check for ESC ] before running regex
     if !text.contains("\x1b]9;4;") {
@@ -1036,7 +1041,7 @@ pub fn parse_osc94(text: &str) -> Option<ParsedEvent> {
         if state == 1 && raw.starts_with('-') {
             state = 3;
         }
-        let value = raw.parse::<u8>().unwrap_or(0).min(100);
+        let value: Option<u8> = raw.parse::<u16>().ok().map(|v| v.min(100) as u8);
         ParsedEvent::Progress { state, value }
     })
 }
@@ -3334,7 +3339,7 @@ mod tests {
         match &events[0] {
             ParsedEvent::Progress { state, value } => {
                 assert_eq!(*state, 1);
-                assert_eq!(*value, 75);
+                assert_eq!(*value, Some(75));
             }
             _ => panic!("Expected Progress event"),
         }
@@ -3348,7 +3353,7 @@ mod tests {
         match &events[0] {
             ParsedEvent::Progress { state, value } => {
                 assert_eq!(*state, 0);
-                assert_eq!(*value, 0);
+                assert_eq!(*value, Some(0));
             }
             _ => panic!("Expected Progress event"),
         }
@@ -3362,10 +3367,10 @@ mod tests {
     #[test]
     fn osc94_progress_accepts_every_captured_agent_form() {
         for (raw, expected) in [
-            ("\x1b]9;4;3;\x07", (3, 0)),
-            ("\x1b]9;4;0;\x07", (0, 0)),
-            ("\x1b]9;4;1;-1\x07", (3, 0)),
-            ("\x1b]9;4;2;0\x07", (2, 0)),
+            ("\x1b]9;4;3;\x07", (3, None)),
+            ("\x1b]9;4;0;\x07", (0, None)),
+            ("\x1b]9;4;1;-1\x07", (3, None)),
+            ("\x1b]9;4;2;0\x07", (2, Some(0))),
         ] {
             match parse_osc94(raw) {
                 Some(ParsedEvent::Progress { state, value }) => {
@@ -3383,7 +3388,100 @@ mod tests {
         match event {
             Some(ParsedEvent::Progress { state, value }) => {
                 assert_eq!(state, 1);
-                assert_eq!(value, 100, "should return the LAST progress value in chunk");
+                assert_eq!(
+                    value,
+                    Some(100),
+                    "should return the LAST progress value in chunk"
+                );
+            }
+            _ => panic!("Expected Progress event"),
+        }
+    }
+
+    #[test]
+    fn test_osc94_progress_error_with_value() {
+        let event = parse_osc94("\x1b]9;4;2;50\x07");
+        match event {
+            Some(ParsedEvent::Progress { state, value }) => {
+                assert_eq!(state, 2);
+                assert_eq!(value, Some(50));
+            }
+            _ => panic!("Expected Progress event"),
+        }
+    }
+
+    #[test]
+    fn test_osc94_progress_error_without_value() {
+        // Error state may be sent with no digits at all — not every emitter
+        // knows a percentage at the point it flags an error.
+        let event = parse_osc94("\x1b]9;4;2;\x07");
+        match event {
+            Some(ParsedEvent::Progress { state, value }) => {
+                assert_eq!(state, 2);
+                assert_eq!(value, None);
+            }
+            _ => panic!("Expected Progress event"),
+        }
+    }
+
+    #[test]
+    fn test_osc94_progress_indeterminate_state() {
+        // The parser stays raw/dumb: it does not strip a value sent alongside
+        // state=3, even though indeterminate rendering ignores it downstream.
+        let event = parse_osc94("\x1b]9;4;3;50\x07");
+        match event {
+            Some(ParsedEvent::Progress { state, value }) => {
+                assert_eq!(state, 3);
+                assert_eq!(value, Some(50));
+            }
+            _ => panic!("Expected Progress event"),
+        }
+    }
+
+    #[test]
+    fn test_osc94_progress_indeterminate_without_value() {
+        let event = parse_osc94("\x1b]9;4;3;\x07");
+        match event {
+            Some(ParsedEvent::Progress { state, value }) => {
+                assert_eq!(state, 3);
+                assert_eq!(value, None);
+            }
+            _ => panic!("Expected Progress event"),
+        }
+    }
+
+    #[test]
+    fn test_osc94_progress_warning_state() {
+        // iTerm2-style warning state (4), analogous to error but non-fatal.
+        let event = parse_osc94("\x1b]9;4;4;30\x07");
+        match event {
+            Some(ParsedEvent::Progress { state, value }) => {
+                assert_eq!(state, 4);
+                assert_eq!(value, Some(30));
+            }
+            _ => panic!("Expected Progress event"),
+        }
+    }
+
+    #[test]
+    fn test_osc94_progress_warning_without_value() {
+        let event = parse_osc94("\x1b]9;4;4;\x07");
+        match event {
+            Some(ParsedEvent::Progress { state, value }) => {
+                assert_eq!(state, 4);
+                assert_eq!(value, None);
+            }
+            _ => panic!("Expected Progress event"),
+        }
+    }
+
+    #[test]
+    fn test_osc94_progress_value_out_of_range_clamps_to_100() {
+        let event = parse_osc94("\x1b]9;4;1;250\x07");
+        match event {
+            Some(ParsedEvent::Progress { state, value }) => {
+                assert_eq!(state, 1);
+                assert_eq!(value, Some(100));
             }
             _ => panic!("Expected Progress event"),
         }

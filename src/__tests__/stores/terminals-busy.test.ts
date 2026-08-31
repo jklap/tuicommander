@@ -326,7 +326,7 @@ describe("terminalsStore debounced busy signal", () => {
 			testInScope(() => {
 				const id = addTerminal();
 				store.update(id, { shellState: "busy" });
-				store.update(id, { progress: 50 });
+				store.update(id, { progress: { kind: "normal", value: 50 } });
 				store.update(id, { shellState: "idle" });
 				vi.advanceTimersByTime(2000);
 				expect(store.get(id)?.progress).toBeNull();
@@ -339,12 +339,12 @@ describe("terminalsStore debounced busy signal", () => {
 			testInScope(() => {
 				const id = addTerminal();
 				store.update(id, { shellState: "busy" });
-				store.update(id, { progress: 40 });
+				store.update(id, { progress: { kind: "normal", value: 40 } });
 				store.update(id, { shellState: "idle" });
 				vi.advanceTimersByTime(1000);
 				store.update(id, { shellState: "busy" });
 				vi.advanceTimersByTime(5000);
-				expect(store.get(id)?.progress).toBe(40);
+				expect(store.get(id)?.progress).toEqual({ kind: "normal", value: 40 });
 			});
 		});
 	});

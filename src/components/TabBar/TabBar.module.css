@@ -701,6 +701,20 @@
   100% { background-position: -100% 0; }
 }
 
+/* Error/warning: a static, solid-colored bar. No shimmer — that reads as
+   "still working," which isn't true when either state is active. */
+.progress[data-kind="error"] {
+  background: var(--error);
+  background-size: auto;
+  animation: none;
+}
+
+.progress[data-kind="warning"] {
+  background: var(--warning);
+  background-size: auto;
+  animation: none;
+}
+
 .progressLabel {
   font-size: var(--font-2xs);
   color: var(--accent);

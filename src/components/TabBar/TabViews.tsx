@@ -290,8 +290,12 @@ export const TerminalTabView: Component<TerminalTabViewProps> = (props) => {
 						}}
 					/>
 				</Show>
-				{progress() !== null && progress() !== undefined && (
-					<div class={s.progress} style={{ transform: `scaleX(${(progress() ?? 0) / 100})` }} />
+				{progress() != null && progress()!.kind !== "indeterminate" && (
+					<div
+						class={s.progress}
+						data-kind={progress()!.kind}
+						style={{ transform: `scaleX(${(progress()!.value ?? 100) / 100})` }}
+					/>
 				)}
 				<PanePositionIcon tabId={props.id} rects={props.paneRects} />
 				<Show when={props.showWorkspaceMetadata && isPromoted() && !globalWorkspaceStore.isActive()}>
