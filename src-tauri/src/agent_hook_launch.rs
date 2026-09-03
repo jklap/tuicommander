@@ -1452,6 +1452,11 @@ mod tests {
     // Catches: launch-scoped settings omit permission/failure hooks or subscribe to ordinary idle notices.
     #[test]
     fn claude_launch_document_installs_scoped_permission_events() {
+        // One config dir for both map generations below (the desktop commands
+        // embed `<config_dir>/bin/tuic-hook`; another test's override would
+        // change it in between).
+        let config = tempfile::TempDir::new_in(crate::test_support::test_temp_root()).unwrap();
+        let _config = crate::config::set_config_dir_override(config.path().join("config"));
         // The host transport, as `apply_at` below installs the host's commands:
         // on Windows with a bundled `tuic.exe` that is the CLI, not POSIX.
         let transport = HookTransport::host().unwrap_or(HookTransport::Posix);
@@ -1460,8 +1465,18 @@ mod tests {
         for event in ["PermissionRequest", "PostToolUseFailure", "StopFailure"] {
             assert!(!hooks[event].as_array().unwrap().is_empty(), "{event}");
         }
-        assert_eq!(hooks["Notification"].as_array().unwrap().len(), 1);
+        // POSIX: main's `permission_prompt` receipt plus every notification for
+        // the sidecar, classified by `notification_type` in `pty.rs` (an
+        // idle-timer `idle_prompt` never badges). The Windows CLI keeps
+        // `permission_prompt` only.
+        let notifications = hooks["Notification"].as_array().unwrap();
         assert_eq!(hooks["Notification"][0]["matcher"], "permission_prompt");
+        if transport == HookTransport::Posix {
+            assert_eq!(notifications.len(), 2);
+            assert_eq!(hooks["Notification"][1]["matcher"], "");
+        } else {
+            assert_eq!(notifications.len(), 1);
+        }
         assert_eq!(hooks["PostToolUse"].as_array().unwrap().len(), 2);
         let dir = tempfile::tempdir_in(crate::test_support::test_temp_root()).unwrap();
         let path = dir.path().join("settings.json");

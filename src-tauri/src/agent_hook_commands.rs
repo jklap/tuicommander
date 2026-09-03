@@ -391,6 +391,16 @@ mod tests {
     use super::*;
     use tempfile::TempDir;
 
+    /// The desktop hook commands embed `<config_dir>/bin/tuic-hook`, so a test
+    /// that installs a map and reads its state back must hold one config dir
+    /// throughout: another test's override would otherwise change the path
+    /// between the two map generations.
+    fn isolated_hook_config() -> (TempDir, impl Drop) {
+        let dir = TempDir::new_in(crate::test_support::test_temp_root()).unwrap();
+        let guard = crate::config::set_config_dir_override(dir.path().join("config"));
+        (dir, guard)
+    }
+
     // Catches: unsupported Windows installation persists a false preference or removes user hooks.
     #[test]
     fn windows_hook_toggle_preserves_preferences_and_files() {
@@ -483,6 +493,7 @@ mod tests {
 
     #[test]
     fn config_agent_hook_apply_installs_then_uninstalls() {
+        let _hook_config = isolated_hook_config();
         let dir = TempDir::new().unwrap();
         let path = dir.path().join("settings.json");
         apply_at("claude", &path, true).unwrap();
@@ -525,6 +536,7 @@ mod tests {
     // `hooks.json`, and an uninstall that leaves TUIC's section behind.
     #[test]
     fn config_agent_hook_agy_owns_only_its_named_section() {
+        let _hook_config = isolated_hook_config();
         let dir = TempDir::new().unwrap();
         let path = dir.path().join("hooks.json");
         let sibling = serde_json::json!({
@@ -552,6 +564,7 @@ mod tests {
     // Catches overwriting a user's own hook that happens to carry TUIC's name.
     #[test]
     fn config_agent_hook_agy_refuses_a_foreign_section_with_its_name() {
+        let _hook_config = isolated_hook_config();
         let dir = TempDir::new().unwrap();
         let path = dir.path().join("hooks.json");
         let foreign = r#"{"tuic-status":{"Stop":[{"type":"command","command":"echo user"}]}}"#;
@@ -627,6 +640,7 @@ mod tests {
 
     #[test]
     fn agent_hook_grok_installs_own_file_leaving_siblings() {
+        let _hook_config = isolated_hook_config();
         let dir = TempDir::new().unwrap();
         let sibling = dir.path().join("user-hook.json");
         std::fs::write(&sibling, b"{\"keep\":true}").unwrap();
@@ -643,6 +657,7 @@ mod tests {
 
     #[test]
     fn agent_hook_grok_uninstall_deletes_only_our_file() {
+        let _hook_config = isolated_hook_config();
         let dir = TempDir::new().unwrap();
         let sibling = dir.path().join("user-hook.json");
         std::fs::write(&sibling, b"x").unwrap();
@@ -656,6 +671,7 @@ mod tests {
 
     #[test]
     fn agent_hook_grok_commands_carry_osc_guard_and_omit_lifecycle_matcher() {
+        let _hook_config = isolated_hook_config();
         let dir = TempDir::new().unwrap();
         let ours = dir.path().join("tuic.json");
         apply_at("grok", &ours, true).unwrap();
@@ -692,6 +708,7 @@ mod tests {
 
     #[test]
     fn agent_hook_codex_install_merges_hooks_and_sets_flag_preserving_user_hook() {
+        let _hook_config = isolated_hook_config();
         let dir = TempDir::new().unwrap();
         let hooks = dir.path().join("hooks.json");
         let cfg = dir.path().join("config.toml");
@@ -731,6 +748,7 @@ mod tests {
 
     #[test]
     fn agent_hook_codex_uninstall_clears_both_hooks_and_flag() {
+        let _hook_config = isolated_hook_config();
         let dir = TempDir::new().unwrap();
         let hooks = dir.path().join("hooks.json");
         let cfg = dir.path().join("config.toml");
@@ -774,6 +792,7 @@ mod tests {
 
     #[test]
     fn agent_hook_codex_entries_carry_the_label_codex_lists_hooks_by() {
+        let _hook_config = isolated_hook_config();
         // Bug caught: Codex /hooks lists every TUIC entry as "Unnamed hook" (#2622-6809).
         let dir = TempDir::new().unwrap();
         let hooks = dir.path().join("hooks.json");
@@ -798,6 +817,7 @@ mod tests {
 
     #[test]
     fn agent_hook_codex_legacy_install_is_outdated_and_upgrades_without_duplicates() {
+        let _hook_config = isolated_hook_config();
         // Bug caught: an existing label-less install reads Installed forever, or
         // reinstalling appends a second set next to the old one.
         let dir = TempDir::new().unwrap();
@@ -828,6 +848,7 @@ mod tests {
 
     #[test]
     fn agent_hook_claude_entries_get_no_label() {
+        let _hook_config = isolated_hook_config();
         // Bug caught: the Codex label leaks into other agents' settings files.
         let dir = TempDir::new().unwrap();
         let settings = dir.path().join("settings.json");
@@ -860,6 +881,7 @@ mod tests {
 
     #[test]
     fn migration_reinstalls_an_outdated_enabled_agent() {
+        let _hook_config = isolated_hook_config();
         let dir = TempDir::new().unwrap();
         let path = dir.path().join("settings.json");
         // Simulate an old-format install by writing a stale sentineled command
@@ -891,6 +913,7 @@ mod tests {
 
     #[test]
     fn migration_leaves_a_disabled_agent_alone() {
+        let _hook_config = isolated_hook_config();
         let dir = TempDir::new().unwrap();
         let path = dir.path().join("settings.json");
         std::fs::write(
@@ -921,6 +944,7 @@ mod tests {
 
     #[test]
     fn migration_leaves_an_already_installed_agent_alone() {
+        let _hook_config = isolated_hook_config();
         let dir = TempDir::new().unwrap();
         let path = dir.path().join("settings.json");
         apply_at("claude", &path, true).unwrap();
@@ -938,6 +962,7 @@ mod tests {
 
     #[test]
     fn migration_skips_an_agent_with_no_flag_set_at_all() {
+        let _hook_config = isolated_hook_config();
         let dir = TempDir::new().unwrap();
         let path = dir.path().join("settings.json");
         std::fs::write(

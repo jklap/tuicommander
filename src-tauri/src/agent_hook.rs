@@ -256,9 +256,10 @@ const NO_WIRE: &[(&str, &str)] = &[];
 /// `PermissionRequest`, `PostToolUse`, `PostToolUseFailure`, `Elicitation`,
 /// `ElicitationResult` and the `permission_prompt` `Notification`. Those
 /// entries are generated as the shell receipt command (see the module doc).
-/// `Notification` stays `permission_prompt`-only: subscribing to every
-/// notification would badge Claude's idle-timer `idle_prompt` as awaiting
-/// until notifications are classified by `notification_type`.
+/// Every notification is also registered as a receipt-less spec, so the
+/// sidecar scrapes `notify`/`notifytype` ahead of `awaiting` and
+/// `pty.rs::notification_awaiting_outcome` classifies it (an idle-timer
+/// `idle_prompt` never badges).
 const CLAUDE_HOOKS: &[HookSpec] = &[
     spec("SessionStart", "", DERIVED, BUSY),
     receipt_spec("UserPromptSubmit", "", DERIVED, PROMPT, Receipt::Claude),
@@ -294,6 +295,7 @@ const CLAUDE_HOOKS: &[HookSpec] = &[
         NO_WIRE,
         Receipt::Claude,
     ),
+    spec("Notification", "", DERIVED, AWAITING),
     spec("Stop", "", DERIVED, IDLE),
     spec(
         "StopFailure",
@@ -791,6 +793,10 @@ mod tests {
             ("claude", "PostToolUseFailure", "", &[("toolfail", "1")]),
             // Receipt-only (permission ownership), permission prompts only.
             ("claude", "Notification", "permission_prompt", &[]),
+            // added with tuic-hook; `notify`/`notifytype` scrapes precede it when the
+            // payload carries them, and pty.rs::notification_awaiting_outcome decides
+            // whether this awaiting badges (see the real-binary wire test below).
+            ("claude", "Notification", "", &[("state", "awaiting")]),
             ("claude", "Stop", "", &[("state", "idle")]),
             (
                 "claude",
@@ -1410,8 +1416,8 @@ mod tests {
         }
 
         /// The sidecar command for a fully derived Claude fire. The Claude
-        /// receipt specs (`PostToolUseFailure`, the `permission_prompt`
-        /// `Notification`, …) keep their shell receipt for now, so the binary's
+        /// receipt specs (`PostToolUseFailure`, …) keep their shell receipt for
+        /// now, so the binary's
         /// derivation for those events is exercised directly.
         fn derived_binary_command() -> String {
             hook_binary_command(false, DERIVED)
@@ -1687,7 +1693,11 @@ mod tests {
         #[test]
         fn notification_extracts_message_from_stdin_and_percent_encodes_it() {
             let _binary = install_binary();
-            let cmd = &derived_binary_command();
+            let map = claude_hook_map();
+            let (_, _, cmd) = map
+                .iter()
+                .find(|(e, m, _)| *e == "Notification" && m.is_empty())
+                .expect("all-notifications Notification entry present");
             let stdin = br#"{"hook_event_name":"Notification","message":"needs input; now"}"#;
             let (code, written) = run(cmd, true, None, Some(stdin));
             assert_eq!(code, 0);
@@ -1697,6 +1707,34 @@ mod tests {
             ]
             .concat();
             assert_eq!(written, expected);
+        }
+
+        /// Real-binary wire for the `notification_type` scrape (e256f8cfe):
+        /// `notify`, then `notifytype`, then `state=awaiting`, all in one
+        /// write — the order `pty.rs`'s `pending_notify_message`/
+        /// `pending_notification_type` stash relies on to classify the
+        /// awaiting fire (`notification_awaiting_outcome`).
+        #[test]
+        fn notification_scrapes_notification_type_before_state_on_the_actual_wire() {
+            let _binary = install_binary();
+            let map = claude_hook_map();
+            let (_, _, cmd) = map
+                .iter()
+                .find(|(e, m, _)| *e == "Notification" && m.is_empty())
+                .expect("all-notifications Notification entry present");
+            let stdin = br#"{"hook_event_name":"Notification","message":"Claude is waiting for your input","notification_type":"idle_prompt"}"#;
+            let (code, written) = run(cmd, true, None, Some(stdin));
+            assert_eq!(code, 0);
+            let expected = [
+                osc("notify", "Claude%20is%20waiting%20for%20your%20input"),
+                osc("notifytype", "idle_prompt"),
+                osc("state", "awaiting"),
+            ]
+            .concat();
+            assert_eq!(
+                String::from_utf8_lossy(&written),
+                String::from_utf8_lossy(&expected)
+            );
         }
 
         #[test]
