@@ -14,6 +14,7 @@ import {
 } from "solid-js";
 import type { AcpChat } from "../components/AIChatPanel/useAcpChat";
 import { McpConfirmHost } from "../components/McpConfirmHost/McpConfirmHost";
+import { PtyOpenUrlHost } from "../components/PtyOpenUrlHost/PtyOpenUrlHost";
 import { invoke } from "../invoke";
 import { appLogger } from "../stores/appLogger";
 import { ideasStore } from "../stores/ideas";
@@ -373,6 +374,7 @@ export default function MobileApp() {
 			<MobileToastContainer />
 			<McpConfirmHost />
 			<WorkflowApprovalHost hideInbox={!showDetail()} />
+			<PtyOpenUrlHost />
 		</div>
 	);
 }

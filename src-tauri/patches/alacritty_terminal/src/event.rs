@@ -80,6 +80,17 @@ pub enum Event {
     /// OSC 7501 Program Status Protocol report (not the `?` query), with an
     /// all-time row.
     ProgramStatus { report: String, line: usize },
+
+    /// OSC 1337 `StealFocus` — bring the terminal application to the
+    /// foreground.
+    RequestFocus,
+
+    /// OSC 1337 `RequestAttention=<value>`. `value` is one of "yes",
+    /// "once", "no", or "fireworks".
+    RequestAttention(String),
+
+    /// OSC 1337 `OpenURL=:<base64>` — the decoded URL.
+    OpenUrl(String),
 }
 
 impl Debug for Event {
@@ -112,6 +123,9 @@ impl Debug for Event {
             Event::ProgramStatus { report, line } => {
                 write!(f, "ProgramStatus({report}, line={line})")
             }
+            Event::RequestFocus => write!(f, "RequestFocus"),
+            Event::RequestAttention(value) => write!(f, "RequestAttention({value})"),
+            Event::OpenUrl(url) => write!(f, "OpenUrl({url})"),
         }
     }
 }
