@@ -63,7 +63,6 @@ export default defineConfig({
         "src/App.tsx",
         "src/components/Terminal/Terminal.tsx",
         "src/components/IdeLauncher/IdeLauncher.tsx",
-        "src/components/PromptDrawer/PromptDrawer.tsx",
       ],
       thresholds: {
         lines: 80,
