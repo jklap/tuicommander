@@ -283,6 +283,7 @@ pub(crate) mod workflows;
 pub(crate) mod workitem_links;
 pub(crate) mod worktree;
 mod worktree_policy;
+pub(crate) mod worktree_sync;
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
