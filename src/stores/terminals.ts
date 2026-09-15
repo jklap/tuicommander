@@ -99,6 +99,15 @@ export interface TerminalData {
 	nameFromSpawn: boolean;
 	/** Ordinary menu launch title protection, until the first ready state. Never persisted. */
 	launchTitlePending: boolean;
+	/**
+	 * Set by the tmux compatibility shim's `set-option ... window-style|
+	 * pane-border-style|pane-active-border-style` (Claude Code's
+	 * per-teammate `--agent-color`) — a CSS-usable color string (an ANSI
+	 * keyword or `#rrggbb`). `null` means no accent. Rendered as a sidebar
+	 * tab marker (`TabBar`) and a terminal pane border (`PaneTree`,
+	 * `TerminalArea`'s flat view).
+	 */
+	accentColor: string | null;
 	cwd: string | null;
 	/**
 	 * The registered repo that owns this terminal, resolved from `cwd`.
@@ -196,6 +205,7 @@ type TerminalCreateData = Omit<
 	| "nameIsCustom"
 	| "nameFromSpawn"
 	| "launchTitlePending"
+	| "accentColor"
 	| "agentType"
 	| "agentLaunchCommand"
 	| "agentProvider"
@@ -243,6 +253,7 @@ type TerminalCreateData = Omit<
 	nameIsCustom?: boolean;
 	nameFromSpawn?: boolean;
 	launchTitlePending?: boolean;
+	accentColor?: string | null;
 	agentType?: AgentType | null;
 	agentSessionId?: string | null;
 	agentLaunchCommand?: string | null;
@@ -562,6 +573,7 @@ function createTerminalsStore() {
 				nameIsCustom: false,
 				nameFromSpawn: false,
 				launchTitlePending: false,
+				accentColor: null,
 				agentType: null,
 				agentLaunchCommand: null,
 				agentProvider: null,
@@ -623,6 +635,7 @@ function createTerminalsStore() {
 				nameIsCustom: false,
 				nameFromSpawn: false,
 				launchTitlePending: false,
+				accentColor: null,
 				agentType: null,
 				agentLaunchCommand: null,
 				agentProvider: null,
@@ -747,6 +760,10 @@ function createTerminalsStore() {
 				appLogger.warn("terminal", `update(${id}) — terminal not in store, ignoring`);
 				return;
 			}
+			// Captured before setState below applies `data`, so the post-update
+			// echo-back guard can tell a real accent change from the backend's own
+			// `session-accent-color-changed` echo of a change this store already applied.
+			const prevAccentColor = state.terminals[id]?.accentColor ?? null;
 			batch(() => {
 				const terminal = state.terminals[id];
 				const pendingCommand = "pendingInitCommand" in data ? data.pendingInitCommand : terminal.pendingInitCommand;
@@ -807,7 +824,9 @@ function createTerminalsStore() {
 				setState("terminals", id, data);
 			});
 			// Sync display name and its origin so reconnect can distinguish a
-			// user-protected rename from a transient OSC/intent title.
+			// user-protected rename from a transient OSC/intent title. The
+			// `syncedNames` dedup also stops the backend's own `session-renamed`
+			// echo (tmux `select-pane -T`, OSC titles) from ping-ponging back.
 			if ("name" in data) {
 				const sessionId = state.terminals[id]?.sessionId;
 				const name = data.name ?? null;
@@ -819,6 +838,22 @@ function createTerminalsStore() {
 						// A failed sync must not suppress the next attempt.
 						if (syncedNames.get(id) === synced) syncedNames.delete(id);
 					});
+				}
+			}
+			// Echo guard for the accent color: the backend's
+			// `session-accent-color-changed` event (tmux
+			// `set-option ... *-border-style`) flows through this same
+			// `update()`, and echoing it straight back unconditionally would
+			// re-trigger the backend's own emit — the ping-pong class of bug the
+			// name dedup above exists to prevent.
+			const nextAccentColor = state.terminals[id]?.accentColor ?? null;
+			if ("accentColor" in data && nextAccentColor !== prevAccentColor) {
+				const sessionId = state.terminals[id]?.sessionId;
+				if (sessionId) {
+					rpc("set_session_accent_color", {
+						sessionId,
+						color: nextAccentColor,
+					}).catch(() => {});
 				}
 			}
 		},

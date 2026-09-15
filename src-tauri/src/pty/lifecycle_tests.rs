@@ -4233,6 +4233,7 @@ fn exit_and_reap_leave_no_entry_in_any_session_map() {
         steering_sessions: _,
         last_prompts,
         pty_descriptions,
+        pty_accent_colors,
         silence_states,
         // Removed by the snapshot accumulator on `SessionClosed`.
         session_states: _,
@@ -4279,6 +4280,7 @@ fn exit_and_reap_leave_no_entry_in_any_session_map() {
     input_transactions.insert(key(), Default::default());
     last_prompts.insert(key(), "prompt".into());
     pty_descriptions.insert(key(), "task".into());
+    pty_accent_colors.insert(key(), "blue".into());
     silence_states.insert(key(), Arc::new(SilenceState::new().into()));
     let silence = silence_states.get(sid).unwrap().clone();
     HookInbox::register(&state, sid, ChunkProcessor::new(None, None), silence);
@@ -4321,6 +4323,7 @@ fn exit_and_reap_leave_no_entry_in_any_session_map() {
         ("input_transactions", input_transactions.contains_key(sid)),
         ("last_prompts", last_prompts.contains_key(sid)),
         ("pty_descriptions", pty_descriptions.contains_key(sid)),
+        ("pty_accent_colors", pty_accent_colors.contains_key(sid)),
         ("silence_states", silence_states.contains_key(sid)),
         ("hook_inboxes", hook_inboxes.contains_key(sid)),
         ("hook_generations", hook_generations.contains_key(sid)),
