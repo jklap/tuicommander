@@ -542,11 +542,24 @@ fn wire_frames(wire: &[(&str, &str)]) -> String {
 /// sidecar, except for a receipt spec (the sidecar does not forward receipts
 /// yet), which keeps its shell command; builds without the sidecar always use
 /// the shell flavour.
-fn spec_command(spec: &HookSpec) -> String {
+///
+/// `agent` scopes `tuic-hook`'s `hook_event_name` derivation lookup
+/// (`crates/tuic-hook/src/main.rs`'s `DERIVATIONS` + `find_derivation`): every
+/// generated binary command passes `--agent <agent>` explicitly, so a
+/// same-named event from another agent (agy's `Stop` is spelled like Claude's)
+/// can never inherit Claude's scrapes. The binary's absent-`--agent` default
+/// (`claude`) exists only for commands installed before the flag. The shell
+/// flavour has no derivation at all.
+#[cfg_attr(not(feature = "desktop"), allow(unused_variables))]
+fn spec_command(agent: &str, spec: &HookSpec) -> String {
     #[cfg(feature = "desktop")]
     {
         if spec.receipt == Receipt::None {
-            return hook_binary_command(spec.codex_session, spec.args);
+            let args: Vec<&str> = ["--agent", agent]
+                .into_iter()
+                .chain(spec.args.iter().copied())
+                .collect();
+            return hook_binary_command(spec.codex_session, &args);
         }
     }
     shell_spec_command(spec)
@@ -570,10 +583,10 @@ fn shell_spec_command(spec: &HookSpec) -> String {
     }
 }
 
-fn map_of(specs: &[HookSpec]) -> Vec<HookEntry> {
+fn map_of(agent: &str, specs: &[HookSpec]) -> Vec<HookEntry> {
     specs
         .iter()
-        .map(|s| (s.event, s.matcher, spec_command(s)))
+        .map(|s| (s.event, s.matcher, spec_command(agent, s)))
         .collect()
 }
 
@@ -601,7 +614,7 @@ pub(crate) fn claude_hook_map() -> Vec<HookEntry> {
 /// flag or the Claude metadata.
 pub(crate) fn claude_hook_map_on(t: &HookTransport) -> Vec<HookEntry> {
     match t {
-        HookTransport::Posix => map_of(CLAUDE_HOOKS),
+        HookTransport::Posix => map_of("claude", CLAUDE_HOOKS),
         HookTransport::Cli(_) => vec![
             ("UserPromptSubmit", "", claude_hook(t, Some("prompt"))),
             ("PreToolUse", "", claude_hook(t, Some("busy"))),
@@ -635,7 +648,7 @@ pub(crate) fn agy_hook_map() -> Vec<HookEntry> {
 
 pub(crate) fn agy_hook_map_on(t: &HookTransport) -> Vec<HookEntry> {
     match t {
-        HookTransport::Posix => map_of(AGY_HOOKS)
+        HookTransport::Posix => map_of("agy", AGY_HOOKS)
             .into_iter()
             .map(|(event, matcher, command)| (event, matcher, agy_answer(command)))
             .collect(),
@@ -653,7 +666,7 @@ pub(crate) fn grok_hook_map() -> Vec<HookEntry> {
 
 pub(crate) fn grok_hook_map_on(t: &HookTransport) -> Vec<HookEntry> {
     match t {
-        HookTransport::Posix => map_of(GROK_HOOKS),
+        HookTransport::Posix => map_of("grok", GROK_HOOKS),
         HookTransport::Cli(cli) => {
             let command = cli_command(cli, &["grok"]);
             GROK_HOOKS
@@ -671,7 +684,7 @@ pub(crate) fn codex_hook_map() -> Vec<HookEntry> {
 
 pub(crate) fn codex_hook_map_on(t: &HookTransport) -> Vec<HookEntry> {
     match t {
-        HookTransport::Posix => map_of(CODEX_HOOKS),
+        HookTransport::Posix => map_of("codex", CODEX_HOOKS),
         HookTransport::Cli(cli) => {
             let identity = |state: &str| cli_command(cli, &["codex-session", state]);
             let tool = cli_command(cli, &["codex-tool"]);
@@ -869,6 +882,31 @@ mod tests {
                 assert!(
                     command.trim_end().ends_with(SENTINEL),
                     "{map_name} entry ({event}, {matcher:?}) must end with the ownership sentinel: {command}"
+                );
+            }
+        }
+    }
+
+    /// Every desktop (binary) command names its agent, so `tuic-hook` never
+    /// matches another agent's `DERIVATIONS` row by event name alone.
+    #[cfg(feature = "desktop")]
+    #[test]
+    fn every_binary_command_scopes_derivation_to_its_agent() {
+        for (agent, map) in all_maps() {
+            for (event, matcher, cmd) in map {
+                // Receipt specs keep main's shell receipt (no sidecar, no
+                // derivation) until the sidecar forwards receipts (wip pick 64).
+                if ["claude-hook=", "grok-hook=", "codex-tool="]
+                    .iter()
+                    .any(|receipt| cmd.contains(receipt))
+                {
+                    continue;
+                }
+                // `--codex-session` (main's Codex identity frame) may precede it.
+                assert!(
+                    cmd.contains(&format!(r#""$B" --agent {agent}"#))
+                        || cmd.contains(&format!(r#""$B" --codex-session --agent {agent}"#)),
+                    "{agent} ({event}, {matcher:?}) must pass --agent {agent}: {cmd}"
                 );
             }
         }
@@ -1143,7 +1181,11 @@ mod tests {
         fn receipt_specs_keep_the_shell_receipt() {
             for (agent, specs) in ALL_SPECS {
                 for spec in specs.iter().filter(|s| s.receipt != Receipt::None) {
-                    assert_eq!(spec_command(spec), shell_spec_command(spec), "{agent}");
+                    assert_eq!(
+                        spec_command(agent, spec),
+                        shell_spec_command(spec),
+                        "{agent}"
+                    );
                 }
             }
             assert!(cmd_of(&grok_hook_map(), "UserPromptSubmit", "").contains("grok-hook="));
@@ -1851,15 +1893,24 @@ mod tests {
             );
         }
 
-        /// KNOWN GAP (ported from wip's Gemini collision test, B5): the
-        /// sidecar's `DERIVATIONS` table is matched on `hook_event_name` alone,
-        /// and agy's `Stop` is spelled like Claude's. agy's map carries an
-        /// explicit `--state`, and Claude's `Stop` row scrapes nothing, so a
-        /// payload naming itself `Stop` still emits only the state. Pins the
-        /// current behaviour so a scrape added to Claude's `Stop` row is a
-        /// visible change here.
+        /// FIXED (wip 2026-09-15, ported from wip's Gemini collision test, B5):
+        /// `tuic-hook`'s `DERIVATIONS` table used to be matched purely on the
+        /// `hook_event_name` string, with no per-agent scoping, and agy's
+        /// `Stop` is spelled like Claude's. A leaked `message`/
+        /// `notification_type` scrape would feed
+        /// `pty.rs::notification_awaiting_outcome`'s confidence classifier, not
+        /// just inert metadata.
+        ///
+        /// Every generated binary hook command now carries an explicit
+        /// `--agent` (`agy_hook_map()`'s entries pass `--agent agy`), and
+        /// `find_derivation` (`crates/tuic-hook/src/main.rs`) filters on
+        /// `event == name && agent == agent` — so `DERIVATIONS`' Claude-only
+        /// rows can never match an agy-tagged invocation, whatever
+        /// `hook_event_name` its payload carries. This test pins it: a
+        /// same-named agy event produces ONLY what `agy_hook_map()` asked for
+        /// (`--state`), never a Claude-shaped scrape.
         #[test]
-        fn agy_stop_name_collision_with_claude_derivations_emits_only_its_state() {
+        fn agy_stop_name_collision_with_claude_derivations_is_scoped_away() {
             let _binary = install_binary();
             let map = agy_hook_map();
             for (event, state) in [("Stop", "idle"), ("PreInvocation", "busy")] {
@@ -1873,6 +1924,56 @@ mod tests {
                 let (_, written) = run(cmd, true, None, Some(stdin.as_bytes()));
                 assert_eq!(written, osc("state", state), "{event}");
             }
+
+            // A payload naming itself after Claude's scraping `Notification` row
+            // must not inherit its `message`/`notification_type` scrapes either.
+            let (_, _, stop_cmd) = map
+                .iter()
+                .find(|(e, _, _)| *e == "Stop")
+                .expect("agy entry present");
+            for stdin in [
+                br#"{"hook_event_name":"Notification","message":"unexpected but present"}"#
+                    .as_slice(),
+                br#"{"hook_event_name":"Notification","notification_type":"idle_prompt"}"#
+                    .as_slice(),
+            ] {
+                let (_, written) = run(stop_cmd, true, None, Some(stdin));
+                assert_eq!(
+                    written,
+                    osc("state", "idle"),
+                    "agy's --agent tag keeps DERIVATIONS' Claude-only Notification row from matching"
+                );
+            }
+        }
+
+        /// Companion to the collision-scoping test above: a REAL Claude
+        /// invocation (the common, intended case) must still get its
+        /// derivation-driven scrapes — proves the `--agent` scoping fix
+        /// didn't accidentally break Claude's own matching in the process of
+        /// fixing Gemini's.
+        #[test]
+        fn claude_notification_still_scrapes_message_and_notification_type() {
+            let _binary = install_binary();
+            let map = claude_hook_map();
+            let (_, _, notification_cmd) = map
+                .iter()
+                .find(|(e, _, _)| *e == "Notification")
+                .expect("claude map must have a Notification entry");
+
+            let stdin = br#"{"hook_event_name":"Notification","message":"hello","notification_type":"idle_prompt"}"#;
+            let (_, written) = run(notification_cmd, true, None, Some(stdin));
+            assert_eq!(
+                written,
+                [
+                    osc("notify", "hello"),
+                    osc("notifytype", "idle_prompt"),
+                    osc("state", "awaiting"),
+                ]
+                .concat(),
+                "Claude's own Notification derivation must still scrape both \
+                 fields — only cross-agent matching was scoped away, not \
+                 Claude's own"
+            );
         }
     }
 }

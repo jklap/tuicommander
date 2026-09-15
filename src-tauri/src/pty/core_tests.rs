@@ -7700,7 +7700,7 @@ fn tuic_osc_state_transitions_shell_state() {
         .insert(session_id.to_string(), std::sync::atomic::AtomicU64::new(0));
 
     let proc = ChunkProcessor::new(None, None);
-    let _ = proc.handle_tuic_state("busy", session_id, 0, &state);
+    let _ = proc.handle_tuic_state("busy", session_id, 0, false, &state);
 
     let current = state
         .session_maps
@@ -7710,7 +7710,7 @@ fn tuic_osc_state_transitions_shell_state() {
         .load(std::sync::atomic::Ordering::Acquire);
     assert_eq!(current, SHELL_BUSY);
 
-    let _ = proc.handle_tuic_state("idle", session_id, 0, &state);
+    let _ = proc.handle_tuic_state("idle", session_id, 0, false, &state);
     let current = state
         .session_maps
         .shell_states
@@ -7773,7 +7773,7 @@ fn handle_tuic_state_busy_edge_emits_agent_block_start_with_prompt_text() {
     );
 
     let proc = ChunkProcessor::new(None, None);
-    let (transitioned, block_event) = proc.handle_tuic_state("busy", session_id, 42, &state);
+    let (transitioned, block_event) = proc.handle_tuic_state("busy", session_id, 42, false, &state);
     assert!(transitioned, "idle->busy must be a real transition");
     match block_event {
         Some(ParsedEvent::AgentBlock {
@@ -7781,6 +7781,7 @@ fn handle_tuic_state_busy_edge_emits_agent_block_start_with_prompt_text() {
             line,
             exit_code,
             prompt_text,
+            ..
         }) => {
             assert_eq!(action, "start");
             assert_eq!(line, 42);
@@ -7796,9 +7797,9 @@ fn handle_tuic_state_idle_edge_emits_agent_block_end_with_no_flag() {
     let session_id = "test-block-end";
     let state = setup_idle_session(session_id);
     let proc = ChunkProcessor::new(None, None);
-    let _ = proc.handle_tuic_state("busy", session_id, 10, &state);
+    let _ = proc.handle_tuic_state("busy", session_id, 10, false, &state);
 
-    let (transitioned, block_event) = proc.handle_tuic_state("idle", session_id, 55, &state);
+    let (transitioned, block_event) = proc.handle_tuic_state("idle", session_id, 55, false, &state);
     assert!(transitioned, "busy->idle must be a real transition");
     match block_event {
         Some(ParsedEvent::AgentBlock {
@@ -7823,13 +7824,13 @@ fn handle_tuic_state_idle_edge_reads_and_clears_turn_error_flags() {
     let session_id = "test-block-end-flagged";
     let state = setup_idle_session(session_id);
     let proc = ChunkProcessor::new(None, None);
-    let _ = proc.handle_tuic_state("busy", session_id, 10, &state);
+    let _ = proc.handle_tuic_state("busy", session_id, 10, false, &state);
     state
         .session_maps
         .turn_error_flags
         .insert(session_id.to_string(), ());
 
-    let (_, block_event) = proc.handle_tuic_state("idle", session_id, 55, &state);
+    let (_, block_event) = proc.handle_tuic_state("idle", session_id, 55, false, &state);
     match block_event {
         Some(ParsedEvent::AgentBlock { exit_code, .. }) => {
             assert_eq!(
@@ -7850,8 +7851,8 @@ fn handle_tuic_state_idle_edge_reads_and_clears_turn_error_flags() {
     );
 
     // Next turn, with no new flag set, must not be flagged.
-    let _ = proc.handle_tuic_state("busy", session_id, 60, &state);
-    let (_, next_end) = proc.handle_tuic_state("idle", session_id, 65, &state);
+    let _ = proc.handle_tuic_state("busy", session_id, 60, false, &state);
+    let (_, next_end) = proc.handle_tuic_state("idle", session_id, 65, false, &state);
     match next_end {
         Some(ParsedEvent::AgentBlock { exit_code, .. }) => {
             assert_eq!(
@@ -7873,8 +7874,8 @@ fn handle_tuic_state_busy_edge_clears_a_flag_that_arrived_too_late_for_the_previ
     let session_id = "test-stale-flag-race";
     let state = setup_idle_session(session_id);
     let proc = ChunkProcessor::new(None, None);
-    let _ = proc.handle_tuic_state("busy", session_id, 10, &state);
-    let (_, end_event) = proc.handle_tuic_state("idle", session_id, 20, &state);
+    let _ = proc.handle_tuic_state("busy", session_id, 10, false, &state);
+    let (_, end_event) = proc.handle_tuic_state("idle", session_id, 20, false, &state);
     match end_event {
         Some(ParsedEvent::AgentBlock { exit_code, .. }) => {
             assert_eq!(
@@ -7894,8 +7895,8 @@ fn handle_tuic_state_busy_edge_clears_a_flag_that_arrived_too_late_for_the_previ
 
     // Turn 2 starts — its busy edge must discard the stale flag rather
     // than letting it attach to turn 2's own idle transition.
-    let _ = proc.handle_tuic_state("busy", session_id, 30, &state);
-    let (_, turn2_end) = proc.handle_tuic_state("idle", session_id, 40, &state);
+    let _ = proc.handle_tuic_state("busy", session_id, 30, false, &state);
+    let (_, turn2_end) = proc.handle_tuic_state("idle", session_id, 40, false, &state);
     match turn2_end {
         Some(ParsedEvent::AgentBlock { exit_code, .. }) => {
             assert_eq!(
@@ -7912,13 +7913,13 @@ fn handle_tuic_state_same_state_reaffirmation_emits_neither() {
     let session_id = "test-block-noop";
     let state = setup_idle_session(session_id);
     let proc = ChunkProcessor::new(None, None);
-    let (first, _) = proc.handle_tuic_state("busy", session_id, 10, &state);
+    let (first, _) = proc.handle_tuic_state("busy", session_id, 10, false, &state);
     assert!(first);
 
     // Simulates a redundant busy re-affirmation (e.g. the surviving
     // PostToolUse(AskUserQuestion|ExitPlanMode) entry): same target,
     // already busy — must be a no-op, not a second block start.
-    let (second, block_event) = proc.handle_tuic_state("busy", session_id, 20, &state);
+    let (second, block_event) = proc.handle_tuic_state("busy", session_id, 20, false, &state);
     assert!(
         !second,
         "same-state re-affirmation must not be a real transition"
@@ -7942,7 +7943,7 @@ fn tuic_osc_state_emits_shell_state_event() {
     let mut rx = state.event_bus.subscribe();
 
     let proc = ChunkProcessor::new(None, None);
-    let _ = proc.handle_tuic_state("busy", session_id, 0, &state);
+    let _ = proc.handle_tuic_state("busy", session_id, 0, false, &state);
 
     let evt = rx.try_recv();
     assert!(
@@ -7972,7 +7973,7 @@ fn tuic_osc_state_unknown_verb_ignored() {
     );
 
     let proc = ChunkProcessor::new(None, None);
-    let _ = proc.handle_tuic_state("thinking", session_id, 0, &state);
+    let _ = proc.handle_tuic_state("thinking", session_id, 0, false, &state);
 
     let current = state
         .session_maps
@@ -8383,7 +8384,7 @@ fn tuic_state_prompt_drives_shell_busy() {
         .insert(session_id.to_string(), std::sync::atomic::AtomicU64::new(0));
 
     let proc = ChunkProcessor::new(None, None);
-    let _ = proc.handle_tuic_state("prompt", session_id, 0, &state);
+    let _ = proc.handle_tuic_state("prompt", session_id, 0, false, &state);
 
     let current = state
         .session_maps

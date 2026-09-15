@@ -1847,6 +1847,22 @@ struct ChunkProcessor {
     /// Absolute buffer line of the last heuristic agent-block start.
     /// Used to emit AgentBlock end when the next block starts or agent exits.
     last_agent_block_line: Option<usize>,
+    /// Absolute buffer line of the last block start synthesized from a
+    /// Claude Code fullscreen transcript-mode `[` dump (see
+    /// `synthesize_transcript_dump_block_events`). Independent of
+    /// `last_agent_block_line` — the dump is a one-shot snapshot printed to
+    /// the primary screen, structurally unrelated to either live block
+    /// source, so it needs its own open/close bookkeeping.
+    last_dump_block_line: Option<usize>,
+    /// Set whenever a chunk is processed with the alternate screen active;
+    /// consumed (and reset false) the next time a primary-screen chunk
+    /// synthesizes a fresh dump `start` event. Since `[` is only reachable
+    /// from transcript mode (the alternate screen), a `true` reading there
+    /// means real primary-screen dump activity resumed after a visit back to
+    /// the agent — i.e. a genuinely new `[`-dump, not a continuation of the
+    /// one already in progress. Drives `new_dump_generation` — see
+    /// `synthesize_transcript_dump_block_events`'s doc comment.
+    dump_saw_alt_screen: bool,
     /// Edge-detect an "Action Required" OSC 0 title so a permission prompt fires
     /// the question notification exactly once (the title repaints every spinner
     /// tick). Agent-agnostic: any agent that puts "Action Required" in its title
@@ -1972,7 +1988,7 @@ impl ChunkProcessor {
         }
         match edge {
             Some(ego_events::TurnEdge::Started) => {
-                let _ = self.handle_tuic_state("busy", session_id, 0, state);
+                let _ = self.handle_tuic_state("busy", session_id, 0, false, state);
             }
             Some(ego_events::TurnEdge::CompactionEnded) => {
                 self.handle_tuic_state("idle", session_id, state);
@@ -1985,7 +2001,7 @@ impl ChunkProcessor {
                 if !self.ego_events.compacting() && ego_owns_work(state, session_id) =>
             {
                 self.retire_tools();
-                let _ = self.handle_tuic_state("idle", session_id, 0, state);
+                let _ = self.handle_tuic_state("idle", session_id, 0, false, state);
                 return true;
             }
             _ => {}
@@ -2075,6 +2091,8 @@ impl ChunkProcessor {
             alt_screen_toasted: false,
             tuic_session,
             last_agent_block_line: None,
+            last_dump_block_line: None,
+            dump_saw_alt_screen: false,
             title_awaiting: false,
             codex_approval_question: None,
             codex_approval_canceled: false,
@@ -2093,11 +2111,20 @@ impl ChunkProcessor {
     ///
     /// Out-of-band callers (hook receipts, ego turn edges) have no stream line to
     /// anchor a block to: they pass `0` and drop the returned block event.
+    ///
+    /// `on_alt_screen` reflects whether the alternate screen buffer was
+    /// active when `line` was computed (by the caller, from
+    /// `history_size() + cursor row` against whichever screen was active at
+    /// that instant). A fullscreen TUI (Claude Code's default renderer) never
+    /// grows real alt-screen history, so `line` there is a transient
+    /// on-screen cursor row, not a valid scrollback anchor — tagged through
+    /// unchanged so row-anchored consumers can skip it.
     fn handle_tuic_state(
         &self,
         payload: &str,
         session_id: &str,
         line: i64,
+        on_alt_screen: bool,
         state: &AppState,
     ) -> (bool, Option<ParsedEvent>) {
         let (target, label) = match payload {
@@ -2142,6 +2169,9 @@ impl ChunkProcessor {
                     line,
                     exit_code: None,
                     prompt_text: last_prompt_text(state, session_id),
+                    on_alt_screen,
+                    from_transcript_dump: false,
+                    new_dump_generation: false,
                 })
             }
             SHELL_IDLE => {
@@ -2159,6 +2189,9 @@ impl ChunkProcessor {
                     line,
                     exit_code: if flagged { Some(1) } else { None },
                     prompt_text: None,
+                    on_alt_screen,
+                    from_transcript_dump: false,
+                    new_dump_generation: false,
                 })
             }
             _ => None,
@@ -2391,9 +2424,10 @@ impl ChunkProcessor {
             cursor_row,
             logical_prefix,
             physical_prefix,
-            history_size,
+            _history_size,
             intent_origin,
             intent_candidate,
+            on_alt_screen,
         ): VtProcessResult = if let Some(vt_log) = state.grid.vt_log_buffers.get(session_id) {
             // Phase 1: process the chunk and drain events under the lock,
             // but do NOT write any reply while holding it — write_terminal_reply's
@@ -2761,6 +2795,7 @@ impl ChunkProcessor {
                 hist,
                 intent_origin,
                 intent_candidate,
+                alt_screen,
             )
         } else {
             (
@@ -2775,8 +2810,13 @@ impl ChunkProcessor {
                 0,
                 0,
                 None,
+                false,
             )
         };
+        // The grid's eviction-stable screen origin (`TerminalGrid::screen_origin`,
+        // i.e. `total_scrolled()`): the coordinate every stored block row is built
+        // from, so heuristic/transcript-dump blocks match OSC 133 ones.
+        let total_scrolled = intent_origin;
 
         // Read once: managed policy and user notification consume the same rows.
         let first_run = screen_present
@@ -2988,6 +3028,7 @@ impl ChunkProcessor {
                         command,
                         params,
                         line,
+                        on_alt_screen,
                     } => {
                         explicit_idle_in_chunk |= command == 'A';
                         if command == 'A' && recovery_active {
@@ -3013,6 +3054,7 @@ impl ChunkProcessor {
                                     marker: command.to_string(),
                                     line,
                                     exit_code,
+                                    on_alt_screen,
                                 },
                             );
                         }
@@ -3021,6 +3063,7 @@ impl ChunkProcessor {
                             marker: command.to_string(),
                             line,
                             exit_code,
+                            on_alt_screen,
                         });
                     }
                     TermEvent::Osc7(url) => {
@@ -3051,6 +3094,7 @@ impl ChunkProcessor {
                         verb,
                         payload,
                         line,
+                        on_alt_screen,
                     } => match verb.as_str() {
                         // A report cannot open a turn that hooks close: Claude
                         // reports `working` while a background shell runs after
@@ -3061,7 +3105,7 @@ impl ChunkProcessor {
                                 .claude_hooks
                                 .receive(&payload, self.tuic_session.as_deref())
                             {
-                                let _ = self.handle_tuic_state(activity, session_id, 0, state);
+                                let _ = self.handle_tuic_state(activity, session_id, 0, false, state);
                                 tuic_events.extend(tuic_state_awaiting_event(
                                     activity,
                                     line as i64,
@@ -3084,7 +3128,7 @@ impl ChunkProcessor {
                                 .receive(&payload, self.tuic_session.as_deref())
                             {
                                 explicit_idle_in_chunk |= activity == "idle";
-                                let _ = self.handle_tuic_state(activity, session_id, 0, state);
+                                let _ = self.handle_tuic_state(activity, session_id, 0, false, state);
                                 // Queue every clear, including idle, in receipt order.
                                 // The accumulator may not have applied an earlier wait yet.
                                 if let Some(event) = tuic_state_awaiting_event(
@@ -3197,7 +3241,7 @@ impl ChunkProcessor {
                                             .is_some_and(|session| session.awaiting_input);
                                     if !waiting {
                                         let _ =
-                                            self.handle_tuic_state("busy", session_id, 0, state);
+                                            self.handle_tuic_state("busy", session_id, 0, false, state);
                                     }
                                 }
                                 Some(
@@ -3211,7 +3255,7 @@ impl ChunkProcessor {
                                             "busy"
                                         };
                                     explicit_idle_in_chunk |= activity == "idle";
-                                    let _ = self.handle_tuic_state(activity, session_id, 0, state);
+                                    let _ = self.handle_tuic_state(activity, session_id, 0, false, state);
                                     // Queue in wire order even if the accumulator has not seen the question yet.
                                     tuic_events.extend(tuic_state_awaiting_event(
                                         "busy", -1, None, None, false,
@@ -3221,7 +3265,7 @@ impl ChunkProcessor {
                                     // The lead stopped earlier; its last child ends the turn.
                                     // An open human wait is not touched.
                                     explicit_idle_in_chunk = true;
-                                    let _ = self.handle_tuic_state("idle", session_id, 0, state);
+                                    let _ = self.handle_tuic_state("idle", session_id, 0, false, state);
                                 }
                                 None => {}
                             }
@@ -3323,6 +3367,7 @@ impl ChunkProcessor {
                                     &payload,
                                     session_id,
                                     line as i64,
+                                    on_alt_screen,
                                     state,
                                 );
                                 if let Some(evt) = block_event {
@@ -3449,6 +3494,9 @@ impl ChunkProcessor {
                                     line: line as i64,
                                     exit_code,
                                     prompt_text: None,
+                                    on_alt_screen,
+                                    from_transcript_dump: false,
+                                    new_dump_generation: false,
                                 });
                             }
                         }
@@ -3920,22 +3968,54 @@ impl ChunkProcessor {
             // Close it now, at the current cursor position, then let the
             // primary source take over for everything after.
             if let Some(prev) = self.last_agent_block_line.take() {
-                let close_line = history_size + cursor_row.map_or(0, |r| r + 1);
+                let close_line = total_scrolled + cursor_row.map_or(0, |r| r + 1);
                 events.push(ParsedEvent::AgentBlock {
                     action: "end".into(),
                     line: close_line.max(prev + 1) as i64,
                     exit_code: None,
                     prompt_text: None,
+                    on_alt_screen,
+                    from_transcript_dump: false,
+                    new_dump_generation: false,
                 });
             }
         } else {
-            let teardown_end_line = history_size + cursor_row.map_or(0, |r| r + 1);
+            let teardown_end_line = total_scrolled + cursor_row.map_or(0, |r| r + 1);
             events.extend(synthesize_cc_block_events(
                 &changed_rows,
-                history_size,
+                total_scrolled,
                 agent_active_for_parse,
                 teardown_end_line,
+                on_alt_screen,
                 &mut self.last_agent_block_line,
+            ));
+        }
+
+        // A Claude Code fullscreen transcript-mode `[` dump — independent of
+        // (and never conflicting with) the two sources above: it never fires
+        // during a live hook-driven or heuristic turn, only when the user
+        // explicitly bridges the fullscreen conversation into real primary
+        // scrollback. See `synthesize_transcript_dump_block_events`'s doc
+        // comment.
+        //
+        // Recorded unconditionally (not just inside the `!on_alt_screen`
+        // branch below) — a visit back to the alternate screen is exactly
+        // the signal `is_new_generation` needs, and it can only be observed
+        // on the chunk where it actually happens.
+        if on_alt_screen {
+            self.dump_saw_alt_screen = true;
+        }
+        if !on_alt_screen {
+            let dump_teardown_end_line = total_scrolled + cursor_row.map_or(0, |r| r + 1);
+            let is_new_dump_generation = std::mem::take(&mut self.dump_saw_alt_screen);
+            events.extend(synthesize_transcript_dump_block_events(
+                &changed_rows,
+                total_scrolled,
+                agent_type.as_deref(),
+                hook_instrumented,
+                dump_teardown_end_line,
+                &mut self.last_dump_block_line,
+                is_new_dump_generation,
             ));
         }
 
@@ -5178,6 +5258,8 @@ type VtProcessResult = (
     usize,
     usize,
     Option<(crate::terminal_grid::LogicalPrefix, String)>,
+    // Whether the alternate screen was active when this chunk finished.
+    bool,
 );
 
 #[cfg(feature = "dictation")]

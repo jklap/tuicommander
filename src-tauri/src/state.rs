@@ -350,6 +350,9 @@ pub enum AppEvent {
         marker: String,
         line: usize,
         exit_code: Option<i32>,
+        /// See `Osc133Event::on_alt_screen` (`terminal_grid.rs`) — kept
+        /// field-for-field identical.
+        on_alt_screen: bool,
     },
     /// Working directory reported by the shell through OSC 7.
     #[serde(rename = "pty-cwd")]
@@ -10931,6 +10934,7 @@ mod tests {
             marker: marker.into(),
             line: 0,
             exit_code: None,
+            on_alt_screen: false,
         };
         let mut shell_cycle = CompletionCycle::default();
         let mut run = |state: SessionState, event: &AppEvent, secs| {

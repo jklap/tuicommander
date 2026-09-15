@@ -1507,7 +1507,7 @@ fn cc_block_end_carries_next_header_line_not_previous_start() {
     // `endLine === promptLine`.
     let mut last = None;
     let rows = vec![header_row(3, "Read"), header_row(9, "Edit")];
-    let events = synthesize_cc_block_events(&rows, 100, true, 0, &mut last);
+    let events = synthesize_cc_block_events(&rows, 100, true, 0, false, &mut last);
     assert_eq!(events.len(), 3);
     assert_eq!(agent_block(&events[0]), ("start", 103));
     assert_eq!(agent_block(&events[1]), ("end", 109));
@@ -1524,7 +1524,7 @@ fn cc_block_end_carries_next_header_line_not_previous_start() {
 fn cc_block_end_is_exclusive_so_fold_count_is_positive() {
     let mut last = Some(50);
     let rows = vec![header_row(4, "Bash")];
-    let events = synthesize_cc_block_events(&rows, 100, true, 0, &mut last);
+    let events = synthesize_cc_block_events(&rows, 100, true, 0, false, &mut last);
     let end_line = events
         .iter()
         .find_map(|e| match e {
@@ -1539,7 +1539,7 @@ fn cc_block_end_is_exclusive_so_fold_count_is_positive() {
 #[test]
 fn cc_block_teardown_uses_cursor_line_not_block_start() {
     let mut last = Some(50);
-    let events = synthesize_cc_block_events(&[], 100, false, 180, &mut last);
+    let events = synthesize_cc_block_events(&[], 100, false, 180, false, &mut last);
     assert_eq!(events.len(), 1);
     assert_eq!(agent_block(&events[0]), ("end", 180));
     assert_eq!(last, None, "teardown must clear the dangling block");
@@ -1551,7 +1551,7 @@ fn cc_block_end_never_precedes_its_start_when_abs_lines_regress() {
     // row_index keeps cycling, so abs_line is not globally monotonic.
     let mut last = Some(200);
     let rows = vec![header_row(50, "Bash")]; // abs_line = 100 + 50 = 150 < 200
-    let events = synthesize_cc_block_events(&rows, 100, true, 0, &mut last);
+    let events = synthesize_cc_block_events(&rows, 100, true, 0, false, &mut last);
     assert_eq!(events.len(), 2, "expected an end event and a start event");
     assert_eq!(
         agent_block(&events[0]),
@@ -1576,7 +1576,7 @@ fn cc_block_end_never_precedes_its_start_when_abs_lines_regress() {
 fn cc_block_dedups_repeated_header_on_same_line() {
     let mut last = Some(150);
     let rows = vec![header_row(50, "Bash")]; // abs_line = 100 + 50 = 150 == last
-    let events = synthesize_cc_block_events(&rows, 100, true, 0, &mut last);
+    let events = synthesize_cc_block_events(&rows, 100, true, 0, false, &mut last);
     assert!(
         events.is_empty(),
         "repeated header on the same line must not re-start"
@@ -1587,7 +1587,7 @@ fn cc_block_dedups_repeated_header_on_same_line() {
 #[test]
 fn cc_block_teardown_with_no_active_block_emits_nothing() {
     let mut last = None;
-    let events = synthesize_cc_block_events(&[], 100, false, 180, &mut last);
+    let events = synthesize_cc_block_events(&[], 100, false, 180, false, &mut last);
     assert!(events.is_empty());
     assert_eq!(last, None);
 }
@@ -2338,7 +2338,7 @@ async fn critic_1302_hook_busy_after_a_dismissed_question_is_honoured() {
     let (state, silence, processor) = replay_claude_askuser_esc(sid).await;
     assert_eq!(shell_of(&state, sid), SHELL_IDLE);
 
-    let _ = processor.handle_tuic_state("busy", sid, 0, &state);
+    let _ = processor.handle_tuic_state("busy", sid, 0, false, &state);
     assert_eq!(
         shell_of(&state, sid),
         SHELL_BUSY,
@@ -2346,7 +2346,7 @@ async fn critic_1302_hook_busy_after_a_dismissed_question_is_honoured() {
     );
     assert!(silence.lock().hook_busy());
 
-    let _ = processor.handle_tuic_state("idle", sid, 0, &state);
+    let _ = processor.handle_tuic_state("idle", sid, 0, false, &state);
     assert_eq!(shell_of(&state, sid), SHELL_IDLE);
 }
 
@@ -2356,7 +2356,7 @@ async fn critic_1302_hook_busy_after_a_dismissed_question_is_honoured() {
 async fn critic_1302_decline_text_without_a_pending_question_leaves_busy_alone() {
     let sid = "critic-1302-quote";
     let (state, silence, mut processor) = replay_claude_askuser_esc(sid).await;
-    let _ = processor.handle_tuic_state("busy", sid, 0, &state);
+    let _ = processor.handle_tuic_state("busy", sid, 0, false, &state);
     assert_eq!(shell_of(&state, sid), SHELL_BUSY);
 
     processor.process_chunk(
