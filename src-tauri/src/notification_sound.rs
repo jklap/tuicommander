@@ -4,7 +4,8 @@
 //! Each note uses a custom Source with selectable waveform (sine/triangle)
 //! and an integrated ADSR amplitude envelope for smooth, click-free playback.
 //!
-//! On desktop the user may pick a WAV or Ogg Vorbis file per notification type.
+//! Each type may borrow another type's built-in tone (`preset`). On desktop the
+//! user may also pick a WAV, MP3, Ogg Vorbis or FLAC file per notification type.
 //! The file plays instead of the tone, capped at [`MAX_SOUND_FILE_DURATION`];
 //! The part that plays is decoded before playback starts, so a file that cannot
 //! be opened or decoded falls back to the built-in tone. A new sound ends the
@@ -71,6 +72,36 @@ struct SoundSequence {
     gap: Duration,
     /// Per-sequence attenuation applied on top of the user's volume.
     gain: f32,
+}
+
+/// The name each type is known by when another type borrows its tone.
+/// Exhaustive on purpose: a new variant without a name does not compile.
+fn preset_name_for(sound: NotificationSound) -> &'static str {
+    match sound {
+        NotificationSound::Question => "question",
+        NotificationSound::Completion => "completion",
+        NotificationSound::Error => "error",
+        NotificationSound::Warning => "warning",
+        NotificationSound::Info => "info",
+        NotificationSound::Attention => "attention",
+    }
+}
+
+/// The type whose tone plays for `sound`: the borrowed one, or its own when
+/// nothing is borrowed. A name this build does not know (a hand-edited config)
+/// also plays the own tone, so a notification is never silent.
+fn resolve_tone(sound: NotificationSound, preset: Option<&str>) -> NotificationSound {
+    [
+        NotificationSound::Question,
+        NotificationSound::Completion,
+        NotificationSound::Error,
+        NotificationSound::Warning,
+        NotificationSound::Info,
+        NotificationSound::Attention,
+    ]
+    .into_iter()
+    .find(|candidate| Some(preset_name_for(*candidate)) == preset)
+    .unwrap_or(sound)
 }
 
 /// Get the sound definition for a notification type.
@@ -624,10 +655,15 @@ enum Playback {
     Tones(SoundSequence),
 }
 
-/// Choose the user's file when it is set and has audio, else the built-in tone.
+/// Choose the user's file when it is set and has audio, else the built-in tone
+/// (the type's own or the borrowed one).
 /// A moved, broken or empty file must never silence the notification. That
 /// includes a file the decoder panics on, such as a WAV with sample rate 0.
-fn select_playback(sound: NotificationSound, file: Option<&Path>) -> Playback {
+fn select_playback(
+    sound: NotificationSound,
+    file: Option<&Path>,
+    preset: Option<&str>,
+) -> Playback {
     if let Some(path) = file {
         match decode_capped(|| open_sound_file(path)) {
             Ok(source) => return Playback::File(source),
@@ -639,7 +675,7 @@ fn select_playback(sound: NotificationSound, file: Option<&Path>) -> Playback {
             ),
         }
     }
-    Playback::Tones(sound_sequence(sound))
+    Playback::Tones(sound_sequence(resolve_tone(sound, preset)))
 }
 
 // ---------------------------------------------------------------------------
@@ -702,7 +738,7 @@ fn append_tones(player: &Player, seq: &SoundSequence, volume: f32, turn: Turn) {
 ///
 /// Volume is 0.0-1.0. `device_name` selects a specific output device;
 /// `None` uses the system default. `file` is the user's sound file for this
-/// type; `None` plays the built-in tone. Returns immediately; audio plays
+/// type; `None` plays the built-in tone, or the one `preset` borrows. Returns immediately; audio plays
 /// asynchronously on a short-lived thread. A sound that is still playing ends
 /// once this one is ready to play, not before.
 pub(crate) fn play(
@@ -710,6 +746,7 @@ pub(crate) fn play(
     volume: f32,
     device_name: Option<String>,
     file: Option<String>,
+    preset: Option<String>,
 ) {
     let volume = volume.clamp(0.0, 1.0);
     // Reserved here, not on the thread: the order of the calls decides which
@@ -718,7 +755,7 @@ pub(crate) fn play(
     std::thread::spawn(move || {
         // Decoding and opening the device can fail or take time, so both
         // happen before this sound ends the one still playing.
-        let playback = select_playback(sound, file.as_deref().map(Path::new));
+        let playback = select_playback(sound, file.as_deref().map(Path::new), preset.as_deref());
         let Some(stream) = resolve_output_stream(device_name.as_deref()) else {
             tracing::warn!(source = "notification_sound", "Failed to open audio output");
             return;
@@ -761,8 +798,9 @@ pub(crate) fn play_notification_sound(
     volume: f32,
     device: Option<String>,
     file: Option<String>,
+    preset: Option<String>,
 ) {
-    play(sound, volume, device, file);
+    play(sound, volume, device, file, preset);
 }
 
 /// Tauri command: list available audio output devices. Shared by
@@ -780,6 +818,43 @@ pub(crate) async fn list_audio_output_devices() -> Result<Vec<AudioOutputDevice>
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_borrowed_preset_plays_that_types_tone() {
+        for (sound, preset, expected) in [
+            (NotificationSound::Warning, Some("attention"), "attention"),
+            (NotificationSound::Info, Some("error"), "error"),
+            (NotificationSound::Question, None, "question"),
+            // Unknown names never silence the notification.
+            (NotificationSound::Info, Some("totally-bogus"), "info"),
+            (NotificationSound::Info, Some("default"), "info"),
+        ] {
+            assert_eq!(preset_name_for(resolve_tone(sound, preset)), expected);
+        }
+        let Playback::Tones(seq) =
+            select_playback(NotificationSound::Warning, None, Some("attention"))
+        else {
+            panic!("a preset must never select a file");
+        };
+        let attention = sound_sequence(NotificationSound::Attention);
+        assert_eq!(seq.notes.len(), attention.notes.len());
+        assert_eq!(seq.gap, attention.gap);
+    }
+
+    #[test]
+    fn an_unreadable_file_falls_back_to_the_borrowed_tone() {
+        let Playback::Tones(seq) = select_playback(
+            NotificationSound::Info,
+            Some(Path::new("/definitely/not/a/real/path/xyz-123.wav")),
+            Some("completion"),
+        ) else {
+            panic!("a missing file must fall back to a tone");
+        };
+        assert_eq!(
+            seq.notes.len(),
+            sound_sequence(NotificationSound::Completion).notes.len()
+        );
+    }
 
     #[test]
     fn all_sound_types_produce_sequences() {
@@ -1008,7 +1083,7 @@ mod tests {
             missing.as_path(),
             dir.path(),
         ] {
-            match select_playback(NotificationSound::Question, Some(path)) {
+            match select_playback(NotificationSound::Question, Some(path), None) {
                 Playback::Tones(seq) => assert_eq!(
                     seq.notes.len(),
                     sound_sequence(NotificationSound::Question).notes.len(),
@@ -1031,7 +1106,7 @@ mod tests {
             let path = write_file(&dir, name, &bytes);
             assert!(
                 matches!(
-                    select_playback(NotificationSound::Question, Some(&path)),
+                    select_playback(NotificationSound::Question, Some(&path), None),
                     Playback::Tones(_)
                 ),
                 "{name} has no audio and must play the tone"
@@ -1048,7 +1123,7 @@ mod tests {
         bytes[24..28].copy_from_slice(&0u32.to_le_bytes()); // sample rate
         let path = write_file(&dir, "rate-zero.wav", &bytes);
         assert!(matches!(
-            select_playback(NotificationSound::Question, Some(&path)),
+            select_playback(NotificationSound::Question, Some(&path), None),
             Playback::Tones(_)
         ));
     }
@@ -1285,7 +1360,7 @@ mod tests {
             let probe = path.clone();
             std::thread::spawn(move || {
                 let tones = matches!(
-                    select_playback(NotificationSound::Info, Some(&probe)),
+                    select_playback(NotificationSound::Info, Some(&probe), None),
                     Playback::Tones(_)
                 );
                 let _ = tx.send(tones);
@@ -1300,7 +1375,7 @@ mod tests {
     #[test]
     fn no_sound_file_plays_the_built_in_tone() {
         assert!(matches!(
-            select_playback(NotificationSound::Attention, None),
+            select_playback(NotificationSound::Attention, None, None),
             Playback::Tones(_)
         ));
     }
@@ -1313,7 +1388,7 @@ mod tests {
         let wav = write_file(&dir, "chime.wav", &wav_bytes(8_000, 0.25));
         for path in [wav, fixture("chime.ogg")] {
             let Playback::File(source) =
-                select_playback(NotificationSound::Completion, Some(&path))
+                select_playback(NotificationSound::Completion, Some(&path), None)
             else {
                 panic!("{path:?} must decode");
             };
@@ -1328,7 +1403,8 @@ mod tests {
         let dir = tempfile::TempDir::new().unwrap();
         let rate = 8_000;
         let long = write_file(&dir, "long.wav", &wav_bytes(rate, 10.0));
-        let Playback::File(source) = select_playback(NotificationSound::Info, Some(&long)) else {
+        let Playback::File(source) = select_playback(NotificationSound::Info, Some(&long), None)
+        else {
             panic!("long.wav must decode");
         };
         let length = source
@@ -1384,7 +1460,8 @@ mod tests {
     fn files_ending_just_before_the_limit_are_not_faded() {
         let dir = tempfile::TempDir::new().unwrap();
         let path = write_file(&dir, "almost.wav", &wav_bytes(8_000, 3.9));
-        let Playback::File(source) = select_playback(NotificationSound::Question, Some(&path))
+        let Playback::File(source) =
+            select_playback(NotificationSound::Question, Some(&path), None)
         else {
             panic!("almost.wav must decode");
         };
@@ -1417,7 +1494,8 @@ mod tests {
     fn short_files_keep_their_own_length() {
         let dir = tempfile::TempDir::new().unwrap();
         let short = write_file(&dir, "short.wav", &wav_bytes(8_000, 0.1));
-        let Playback::File(source) = select_playback(NotificationSound::Error, Some(&short)) else {
+        let Playback::File(source) = select_playback(NotificationSound::Error, Some(&short), None)
+        else {
             panic!("short.wav must decode");
         };
         assert_eq!(source.total_duration(), Some(Duration::from_millis(100)));
@@ -1442,5 +1520,57 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn resolve_output_stream_falls_back_to_default_for_an_unknown_device_name() {
+        // Whether or not this environment has real audio hardware, an unresolvable
+        // device name must fall back to exactly the same outcome as no device name
+        // at all — this is the "configured device not found" branch.
+        let default_present = resolve_output_stream(None).is_some();
+        let unknown_present =
+            resolve_output_stream(Some("definitely-not-a-real-device-xyz-123")).is_some();
+        assert_eq!(
+            default_present, unknown_present,
+            "an unresolvable device name must fall back to the same outcome as the default device"
+        );
+    }
+
+    #[test]
+    fn resolve_output_stream_opens_a_named_device_when_one_is_available() {
+        // main's list_output_devices reports an enumeration failure as Err.
+        let Ok(devices) = list_output_devices() else {
+            eprintln!("skipping: cannot enumerate audio output devices here");
+            return;
+        };
+        let Some(device) = devices.first() else {
+            eprintln!("skipping: no audio output devices available in this test environment");
+            return;
+        };
+        assert!(
+            resolve_output_stream(Some(&device.name)).is_some(),
+            "a device name returned by list_output_devices() should always resolve"
+        );
+    }
+
+    #[test]
+    fn list_output_devices_has_at_most_one_default_and_no_duplicate_names() {
+        let Ok(devices) = list_output_devices() else {
+            eprintln!("skipping: cannot enumerate audio output devices here");
+            return;
+        };
+        let default_count = devices.iter().filter(|d| d.is_default).count();
+        assert!(
+            default_count <= 1,
+            "at most one device should be marked default, got {default_count}"
+        );
+        let mut names: Vec<&str> = devices.iter().map(|d| d.name.as_str()).collect();
+        names.sort_unstable();
+        names.dedup();
+        assert_eq!(
+            names.len(),
+            devices.len(),
+            "device names returned by list_output_devices() should be unique"
+        );
     }
 }

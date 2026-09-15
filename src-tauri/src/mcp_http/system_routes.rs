@@ -30,6 +30,11 @@ pub(super) struct NotificationSoundRequest {
     pub volume: f32,
     #[serde(default)]
     pub device: Option<String>,
+    /// Same field as the desktop command's `preset`: another type's built-in
+    /// tone to play. There is no `file` here on purpose: it is a native path,
+    /// and no remote client may trigger playback of an arbitrary one.
+    #[serde(default)]
+    pub preset: Option<String>,
 }
 
 /// `POST /system/notification-sound` — mirror of `play_notification_sound`.
@@ -39,7 +44,13 @@ pub(super) struct NotificationSoundRequest {
 pub(super) async fn play_notification_sound_http(
     Json(body): Json<NotificationSoundRequest>,
 ) -> impl IntoResponse {
-    crate::notification_sound::play_notification_sound(body.sound, body.volume, body.device, None);
+    crate::notification_sound::play_notification_sound(
+        body.sound,
+        body.volume,
+        body.device,
+        None,
+        body.preset,
+    );
     Json(serde_json::Value::Null)
 }
 

@@ -905,8 +905,8 @@
 	"notifications.btn.refreshDevices": "Refresh",
 	"notifications.btn.resetDefaults": "Reset Defaults",
 	"notifications.btn.test": "Test",
-	"notifications.dialog.chooseSoundFile": "Choose a WAV or Ogg Vorbis file",
-	"notifications.filter.soundFiles": "WAV or Ogg Vorbis",
+	"notifications.dialog.chooseSoundFile": "Choose a WAV, MP3, Ogg Vorbis or FLAC file",
+	"notifications.filter.soundFiles": "WAV, MP3, Ogg Vorbis or FLAC",
 	"notifications.heading.notificationSettings": "Notification Settings",
 	"notifications.hint.audioDevice": "Choose which speaker or output to use for notification sounds",
 	"notifications.hint.audioDeviceCurrent": "Currently: {device}",
@@ -915,7 +915,7 @@
 	"notifications.hint.masterVolume": "Overall volume for all notification sounds",
 	"notifications.hint.notificationEvents": "Choose which events play a sound",
 	"notifications.hint.silenceRemoteCompletions": "Mute agent-spawned sessions; keep Activity, bell entries and urgent cards.",
-	"notifications.hint.soundFiles": "A WAV or Ogg Vorbis file can replace a tone. It stops after 4 seconds. If the file cannot be read, the tone plays.",
+	"notifications.hint.soundFiles": "A WAV, MP3, Ogg Vorbis or FLAC file can replace a tone. It stops after 4 seconds. If the file cannot be read, the tone plays.",
 	"notifications.hint.prNative": "Notify when a PR becomes ready to merge, fails CI, gets changes requested or is merged, while TUICommander is in the background. Clicking the notification opens the PR on GitHub.",
 	"notifications.hint.toastsInBell": "Toasts fade on their own, often while you look at another window. Mirroring them into the bell keeps them readable afterwards. Turn this off to leave toasts transient.",
 	"notifications.label.audioDevice": "Audio Output Device",
@@ -2238,5 +2238,9 @@
 	"worktreeSync.started.title": "Syncing files into {branch}…",
 	"worktreeSync.completed.withSkips": "Synced {copied} of {total} files ({skipped} skipped)",
 	"worktreeSync.completed.clean": "Synced {copied} file(s)",
-	"worktreeSync.completed.title": "Finished syncing {branch}"
+	"worktreeSync.completed.title": "Finished syncing {branch}",
+	"general.btn.installFinderService": "Add Finder Integration",
+	"general.btn.uninstallFinderService": "Remove",
+	"general.heading.finderService": "Finder Integration",
+	"general.hint.finderServiceInstalled": "Installed — look for it in Finder's right-click menu."
 }

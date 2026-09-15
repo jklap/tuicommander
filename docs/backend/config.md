@@ -779,7 +779,11 @@ Add-time secrets travel in an optional write-only `credentials` array on the sav
 | `sounds.error` | `bool` | `true` | Play on error |
 | `sounds.completion` | `bool` | `true` | Play on completion |
 | `sounds.warning` | `bool` | `true` | Play on warning |
-| `sound_files.<type>` | `Option<String>` | `None` | Desktop only: local WAV or Ogg Vorbis file played instead of the built-in tone for `question`, `error`, `completion`, `warning`, `info` or `attention`; omitted when `None`. Playback stops after 4 seconds; an unreadable file plays the tone. `POST /system/notification-sound` never takes a file |
+| `sound_files.<type>` | `Option<String>` | `None` | Desktop only: local WAV, MP3, Ogg Vorbis or FLAC file played instead of the built-in tone for `question`, `error`, `completion`, `warning`, `info` or `attention`; omitted when `None`. Playback stops after 4 seconds; an unreadable file plays the tone. `POST /system/notification-sound` never takes a file |
+| `sound_presets.<type>` | `Option<String>` | `None` | Another type's built-in tone to play instead of the type's own (`"attention"`, `"info"`, ...); omitted when `None`. A readable `sound_files` entry wins. An unknown name plays the own tone. Works on desktop, in the browser and through `preset` on `POST /system/notification-sound`. The retired `sound_choices.<type>` key is moved to `sound_files` and `sound_presets` on the first load |
+| `sounds.info` | `bool` | `true` | Play on info |
+| `sounds.attention` | `bool` | `true` | Play the agent-needs-you callback |
+| `audio_device` | `Option<String>` | `None` | Specific output device name; `None` = system default |
 | `silence_remote_completions` | `bool` | `true` | Mute sounds and OS notices for parented sessions; retain the completion-chime mute for unparented HTTP/MCP sessions |
 | `toasts_in_bell` | `bool` | `true` | Mirror every toast into the toolbar bell, under a MESSAGES section |
 | `pr_native_notifications` | `bool` | `true` | OS notification for PR ready / CI failed / changes requested / merged transitions |
@@ -1351,6 +1355,17 @@ Persistent cache for incremental JSONL parsing of Claude session transcripts. St
 This is an internal cache file, not user-editable. It is automatically pruned when projects or session files are deleted.
 
 The separate Anthropic rate-limit API cache is in memory only. Its responses and rate-limit backoff are keyed by the Claude session's credential profile directory, so switching `CLAUDE_CONFIG_DIR` cannot reuse another account's quota.
+
+## First-Run Prompt Markers
+
+Small empty-content marker files in `config_dir()` record that a one-time startup prompt was
+already shown/dismissed, so it never repeats. Existence alone is the signal — content is unused.
+
+| File | Module | Set by |
+|------|--------|--------|
+| `.cli-prompt-dismissed` | `tuic_cli.rs` | `dismiss_cli_prompt` — the "Install tuic CLI?" prompt |
+| `.finder-service-prompt-dismissed` | `finder_service.rs` (macOS only) | `dismiss_finder_service_prompt` — the "Add Finder integration?" prompt |
+| `.whats-new-seen` | `tuic_cli.rs` | `set_last_seen_version` — tracks the last version whose "What's New" was shown |
 
 ## Repo-Local Config (`.tuic.json`)
 

@@ -24,10 +24,13 @@ export interface NotificationConfig {
 	enabled: boolean;
 	volume: number; // 0.0 to 1.0
 	sounds: Record<NotificationSound, boolean>;
-	/** Desktop only: a local WAV or Ogg Vorbis file played instead of the
+	/** Desktop only: a local WAV, MP3, Ogg Vorbis or FLAC file played instead of the
 	 *  built-in tone. A missing entry or `null` keeps the tone, which Rust also
 	 *  plays when the file cannot be read. Browser and mobile ignore it. */
 	sound_files: Partial<Record<NotificationSound, string | null>>;
+	/** Another type's built-in tone to play instead of this type's own. A
+	 *  readable `sound_files` entry wins; a missing entry keeps the own tone. */
+	sound_presets: Partial<Record<NotificationSound, NotificationSound | null>>;
 	audio_device: string | null;
 	/** Mute sounds and native notices for parented sessions. Also retains the
 	 *  legacy completion-chime mute for unparented MCP/HTTP-created sessions.
@@ -54,6 +57,7 @@ export const DEFAULT_NOTIFICATION_CONFIG: NotificationConfig = {
 		attention: true,
 	},
 	sound_files: {},
+	sound_presets: {},
 	audio_device: null,
 	silence_remote_completions: true,
 	toasts_in_bell: true,
@@ -105,9 +109,10 @@ export class NotificationManager {
 					volume: this.config.volume,
 					device: this.config.audio_device,
 					file: this.config.sound_files[sound] ?? null,
+					preset: this.config.sound_presets[sound] ?? null,
 				});
 			} else {
-				playWebAudioTone(sound, this.config.volume);
+				playWebAudioTone(this.config.sound_presets[sound] ?? sound, this.config.volume);
 			}
 			this.consecutiveFailures = 0;
 		} catch (err) {

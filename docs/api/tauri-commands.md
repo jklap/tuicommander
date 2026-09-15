@@ -775,7 +775,8 @@ empty result.
 
 | Command | Args | Returns | Description |
 |---------|------|---------|-------------|
-| `play_notification_sound` | `sound, volume, device?, file?` | `()` | Desktop only: `file` selects a local WAV or Ogg Vorbis file for up to four seconds. HTTP, omitted files and playback fallback use the built-in tone (`question`, `completion`, `error`, `warning`, `info`, or `attention`) on `device`, or the system default; every tone releases to zero and drains a short silent tail before the output stream closes |
+| `play_notification_sound` | `sound, volume, device?, file?, preset?` | `()` | Desktop only: `file` selects a local WAV, MP3, Ogg Vorbis or FLAC file for up to four seconds. `preset` plays another type's built-in tone, also over HTTP. HTTP, omitted files and playback fallback use the built-in tone (`question`, `completion`, `error`, `warning`, `info`, or `attention`) on `device`, or the system default; every tone releases to zero and drains a short silent tail before the output stream closes |
+| `list_audio_output_devices` | -- | `Vec<AudioOutputDevice>` | Enumerate available audio output devices, marking the system default (enumeration runs off the async worker with a timeout; HTTP twin `GET /audio/output-devices`) |
 | `block_sleep` | -- | `()` | Refresh backend-owned sleep prevention; cannot override the user setting |
 | `unblock_sleep` | -- | `()` | Refresh backend-owned sleep prevention; cannot release live-work protection |
 
@@ -1368,3 +1369,20 @@ instructions on the next launch.
 ### Archive review fields
 
 Archive review fields in `archive_checklist` (shared by `get_workspace_lifecycle` and `GET /worktrees/lifecycle`): `checkout_path`, `repo_path`, `repo_name`, `workspace_id`; optional `dirty_entries: [{path,status,additions,deletions}]`, `outside_commits: [{hash,subject,author_date,pushed}]`, and `sessions: [{session_id,name}]`; and `files_more`/`commits_more` remainder text. Omitted arrays indicate unavailable review data. `pushed: null` means remote reachability could not be inspected. Checks use `files`, `commits`, `sessions`, or `submodule` kinds. Inline file and commit review reuses the existing file-diff and changed-files routes, including remote connection routing.
+
+## macOS Finder Service (`finder_service.rs`)
+
+Desktop-only (`INTENTIONALLY_UNMAPPED` in `src/transport/commandTable.ts` — no HTTP equivalent; installing a
+local Finder menu item is meaningless for a browser/remote client). See
+[Finder integration](../user-guide/finder-integration.md) for the user-facing behavior and section
+17.4.2 of `FEATURES.md` for the placement ladder.
+
+| Command | Args | Returns | Description |
+|---------|------|---------|-------------|
+| `get_finder_service_status` | -- | `{ installed: bool, prompt_dismissed: bool }` | Whether the "New TUICommander Tab Here" bundle is installed in `~/Library/Services/`, and whether the first-run prompt has already been dismissed |
+| `install_finder_service` | -- | `Result<(), String>` | Copy the bundled `.workflow` into `~/Library/Services/`, ad-hoc code-sign it (best-effort — a signing failure doesn't fail the install), and flush the Services menu cache (`pbs -flush`) |
+| `uninstall_finder_service` | -- | `Result<(), String>` | Remove the bundle from `~/Library/Services/`, if present (no-op success if already absent) |
+| `dismiss_finder_service_prompt` | -- | `()` | Persist that the first-run prompt was dismissed, so it is never shown again |
+
+Non-macOS builds: `get_finder_service_status` reports `installed: false`; `install_finder_service`
+returns an error; `uninstall_finder_service`/`dismiss_finder_service_prompt` are no-ops.

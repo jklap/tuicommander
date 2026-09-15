@@ -69,7 +69,8 @@
       "resources/workflow-scripts/plan-delivery/implement.py",
       "resources/workflow-scripts/plan-delivery/verify.py",
       "resources/workflow-scripts/plan-delivery/review.py",
-      "resources/workflow-scripts/plan-delivery/deliver.py"
+      "resources/workflow-scripts/plan-delivery/deliver.py",
+      "services/New TUICommander Tab Here.workflow"
     ],
     "createUpdaterArtifacts": true,
     "externalBin": [

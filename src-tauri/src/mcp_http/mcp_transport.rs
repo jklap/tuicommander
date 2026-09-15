@@ -17,6 +17,8 @@ use super::mcp_transport_ancillary::CONFIRM_TIMEOUT;
 #[cfg(test)]
 use super::mcp_transport_ancillary::SESSION_HTML_TAB_LIMIT;
 #[cfg(test)]
+use super::mcp_transport_ancillary::TOAST_SOUNDS;
+#[cfg(test)]
 use super::mcp_transport_ancillary::handle_confirm;
 use super::mcp_transport_ancillary::handle_debug_unified;
 use super::mcp_transport_ancillary::handle_progress;

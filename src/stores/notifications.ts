@@ -51,6 +51,7 @@ function copyDefaults(): NotificationConfig {
 		...DEFAULT_NOTIFICATION_CONFIG,
 		sounds: { ...DEFAULT_NOTIFICATION_CONFIG.sounds },
 		sound_files: { ...DEFAULT_NOTIFICATION_CONFIG.sound_files },
+		sound_presets: { ...DEFAULT_NOTIFICATION_CONFIG.sound_presets },
 		audio_device: DEFAULT_NOTIFICATION_CONFIG.audio_device,
 	};
 }
@@ -209,6 +210,17 @@ function createNotificationsStore() {
 		setSoundFile(sound: NotificationSound, file: string | null): void {
 			setState("config", "sound_files", sound, file);
 			notificationManager.updateConfig({ sound_files: { ...state.config.sound_files } });
+			saveConfig(state.config);
+		},
+
+		/** Borrow another type's built-in tone (null = this type's own). Clears the sound file, which would win. */
+		setSoundPreset(sound: NotificationSound, preset: NotificationSound | null): void {
+			setState("config", "sound_presets", sound, preset);
+			setState("config", "sound_files", sound, null);
+			notificationManager.updateConfig({
+				sound_files: { ...state.config.sound_files },
+				sound_presets: { ...state.config.sound_presets },
+			});
 			saveConfig(state.config);
 		},
 

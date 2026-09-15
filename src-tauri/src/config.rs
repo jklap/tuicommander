@@ -1811,6 +1811,31 @@ pub(crate) struct NotificationSoundFiles {
     pub(crate) attention: Option<String>,
 }
 
+/// Another notification type's built-in tone to play instead of the type's own.
+/// A plain name, not an enum: an unknown one plays the own tone (see
+/// `notification_sound::resolve_tone`) instead of failing the whole config.
+#[derive(Clone, Default, Serialize, Deserialize, schemars::JsonSchema)]
+pub(crate) struct NotificationSoundPresets {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(extend("x-setting" = {"sensitivity":"public","apply":"live","effect":"Sets the borrowed question tone for the current owner.","operations":["get","set"],"confirmationClass":"ordinary"}))]
+    pub(crate) question: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(extend("x-setting" = {"sensitivity":"public","apply":"live","effect":"Sets the borrowed error tone for the current owner.","operations":["get","set"],"confirmationClass":"ordinary"}))]
+    pub(crate) error: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(extend("x-setting" = {"sensitivity":"public","apply":"live","effect":"Sets the borrowed completion tone for the current owner.","operations":["get","set"],"confirmationClass":"ordinary"}))]
+    pub(crate) completion: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(extend("x-setting" = {"sensitivity":"public","apply":"live","effect":"Sets the borrowed warning tone for the current owner.","operations":["get","set"],"confirmationClass":"ordinary"}))]
+    pub(crate) warning: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(extend("x-setting" = {"sensitivity":"public","apply":"live","effect":"Sets the borrowed info tone for the current owner.","operations":["get","set"],"confirmationClass":"ordinary"}))]
+    pub(crate) info: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(extend("x-setting" = {"sensitivity":"public","apply":"live","effect":"Sets the borrowed attention tone for the current owner.","operations":["get","set"],"confirmationClass":"ordinary"}))]
+    pub(crate) attention: Option<String>,
+}
+
 #[derive(Clone, Serialize, Deserialize, schemars::JsonSchema)]
 pub(crate) struct NotificationConfig {
     #[serde(default = "default_true")]
@@ -1831,6 +1856,10 @@ pub(crate) struct NotificationConfig {
     #[schemars(extend("x-setting" = {"sensitivity":"private","apply":"live","effect":"Updates audio device for the current owner.","operations":["get","set"],"confirmationClass":"ordinary"}))]
     #[schemars(extend("x-choice-resolver" = "audio_outputs"))]
     pub(crate) audio_device: Option<String>,
+    /// Tone borrowed from another type. A readable `sound_files` entry wins.
+    #[serde(default)]
+    #[schemars(extend("x-setting" = {"sensitivity":"public","apply":"live","effect":"Sets the borrowed notification tones for the current owner.","operations":["get","set"],"confirmationClass":"ordinary"}))]
+    pub(crate) sound_presets: NotificationSoundPresets,
     /// Mute sounds and native notices for parented sessions; retain the legacy
     /// completion-chime mute for unparented MCP/HTTP-created sessions. Activity,
     /// bell entries and urgent cards are unaffected.
@@ -1866,6 +1895,7 @@ impl Default for NotificationConfig {
             sounds: NotificationSounds::default(),
             sound_files: NotificationSoundFiles::default(),
             audio_device: None,
+            sound_presets: NotificationSoundPresets::default(),
             silence_remote_completions: true,
             toasts_in_bell: true,
             pr_native_notifications: true,
@@ -4246,7 +4276,44 @@ pub(crate) fn load_notification_config() -> NotificationConfig {
 
 /// Read the notification owner document in this AppState's config directory.
 pub(crate) fn load_notification_config_in(dir: &std::path::Path) -> NotificationConfig {
-    load_json_config_from_path(&dir.join(NOTIFICATION_CONFIG_FILE))
+    let path = dir.join(NOTIFICATION_CONFIG_FILE);
+    if let Err(error) = migrate_sound_choices(&path) {
+        tracing::warn!(path = %path.display(), %error, "Could not migrate sound choices");
+    }
+    load_json_config_from_path(&path)
+}
+
+/// Move the retired `sound_choices.<type>` (`{preset, custom_path}`) to
+/// `sound_files` and `sound_presets`, once. An entry already set in the new
+/// maps wins. A file without the key is not written.
+fn migrate_sound_choices(path: &std::path::Path) -> Result<(), String> {
+    let has_choices = |text: &str| text.contains("\"sound_choices\"");
+    if !std::fs::read_to_string(path).is_ok_and(|text| has_choices(&text)) {
+        return Ok(());
+    }
+    let file: ConfigFile<serde_json::Value> = ConfigFile::at_path(path.to_path_buf());
+    file.update(|config| {
+        let Some(root) = config.as_object_mut() else {
+            return;
+        };
+        let Some(serde_json::Value::Object(choices)) = root.remove("sound_choices") else {
+            return;
+        };
+        for (sound, choice) in choices {
+            let (map, value) = match choice["preset"].as_str() {
+                Some("custom") => ("sound_files", choice["custom_path"].clone()),
+                None | Some("default") => continue,
+                Some(preset) => ("sound_presets", serde_json::json!(preset)),
+            };
+            if value.is_null() {
+                continue;
+            }
+            let entries = root.entry(map).or_insert_with(|| serde_json::json!({}));
+            if let Some(entries) = entries.as_object_mut() {
+                entries.entry(sound).or_insert(value);
+            }
+        }
+    })
 }
 
 pub(crate) fn save_notification_config(
@@ -7723,6 +7790,10 @@ mod tests {
                 ..NotificationSoundFiles::default()
             },
             audio_device: Some("Test Speaker".to_string()),
+            sound_presets: NotificationSoundPresets {
+                question: Some("attention".to_string()),
+                ..Default::default()
+            },
             silence_remote_completions: true,
             toasts_in_bell: false,
             pr_native_notifications: false,
@@ -7739,6 +7810,8 @@ mod tests {
         );
         assert!(loaded.sound_files.completion.is_none());
         assert_eq!(loaded.audio_device.as_deref(), Some("Test Speaker"));
+        assert_eq!(loaded.sound_presets.question.as_deref(), Some("attention"));
+        assert!(loaded.sound_presets.completion.is_none());
         assert!(loaded.silence_remote_completions);
         assert!(!loaded.toasts_in_bell);
         assert!(!loaded.pr_native_notifications);
@@ -7766,6 +7839,36 @@ mod tests {
         assert!(legacy.pr_native_notifications);
     }
 
+    #[test]
+    fn sound_choices_migrate_once_to_files_and_presets() {
+        let dir = TempDir::new().unwrap();
+        let path = dir.path().join(NOTIFICATION_CONFIG_FILE);
+        std::fs::write(
+            &path,
+            r#"{"volume":0.25,"sound_files":{"info":"/new/info.wav"},"sound_choices":{
+                "question":{"preset":"attention","custom_path":null},
+                "error":{"preset":"custom","custom_path":"/Users/test/ding.mp3"},
+                "info":{"preset":"custom","custom_path":"/old/info.wav"},
+                "warning":{"preset":"custom"},
+                "completion":{"preset":"default"}}}"#,
+        )
+        .unwrap();
+        let loaded = load_notification_config_in(dir.path());
+        assert_eq!(loaded.volume, 0.25);
+        assert_eq!(loaded.sound_presets.question.as_deref(), Some("attention"));
+        assert_eq!(
+            loaded.sound_files.error.as_deref(),
+            Some("/Users/test/ding.mp3")
+        );
+        assert_eq!(loaded.sound_files.info.as_deref(), Some("/new/info.wav"));
+        assert!(loaded.sound_files.warning.is_none());
+        assert!(loaded.sound_presets.completion.is_none());
+        let saved = std::fs::read_to_string(&path).unwrap();
+        assert!(!saved.contains("sound_choices"));
+        load_notification_config_in(dir.path());
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), saved);
+    }
+
     /// A user who never saw the setting keeps the mirroring, so nothing a toast
     /// said is lost. An explicit opt-out survives the round trip.
     #[test]
@@ -7777,6 +7880,26 @@ mod tests {
         let opted_out: NotificationConfig =
             serde_json::from_str(r#"{"toasts_in_bell":false}"#).unwrap();
         assert!(!opted_out.toasts_in_bell);
+    }
+
+    /// A legacy `sounds` object missing a single key (e.g. written before
+    /// "attention" existed) must default just that one field to `true`, not
+    /// fall back to `NotificationSounds::default()` for the whole struct and
+    /// silently discard the other explicit values sitting right next to it.
+    #[test]
+    fn notification_sounds_defaults_only_the_missing_field() {
+        let sounds: NotificationSounds = serde_json::from_str(
+            r#"{"question":false,"error":false,"completion":false,"warning":false,"info":false}"#,
+        )
+        .unwrap();
+        assert!(!sounds.question);
+        assert!(!sounds.error);
+        assert!(!sounds.completion);
+        assert!(!sounds.warning);
+        assert!(!sounds.info);
+        // The only field missing from the JSON — must default true, not
+        // resurrect the other five fields' defaults too.
+        assert!(sounds.attention);
     }
 
     /// Orchestrations spawn many workers; a chime per finished worker is noise, so
