@@ -5,7 +5,7 @@ import { appLogger } from "../../stores/appLogger";
 import { githubStore } from "../../stores/github";
 import { globalWorkspaceStore } from "../../stores/globalWorkspace";
 import { handTo } from "../../stores/handTo";
-import type { RepositoryState, WorkspaceState } from "../../stores/repositories";
+import type { GitOpKind, RepositoryState, WorkspaceState } from "../../stores/repositories";
 import { repositoriesStore } from "../../stores/repositories";
 import { type TerminalState, terminalsStore } from "../../stores/terminals";
 import { writeClipboard } from "../../utils/clipboard";
@@ -21,6 +21,8 @@ import { WorktreeDiagnosticRow } from "./WorktreeDiagnosticRow";
 export { effectiveMergeMethod };
 
 import { t } from "../../i18n";
+import { IndicatorIcon } from "../../indicators/IndicatorIcon";
+import { resolveIconId } from "../../indicators/registry";
 import { invoke } from "../../invoke";
 import { contextMenuActionsStore } from "../../stores/contextMenuActionsStore";
 import { keptCheckoutsStore } from "../../stores/keptCheckouts";
@@ -87,6 +89,24 @@ const BRANCH_ICON_CLASSES: Record<string, string> = {
 	unseen: s.branchIconUnseen,
 	merged: s.branchIconMerged,
 	idle: s.branchIconIdle,
+};
+
+/** Registry id backing each icon-customizable BranchIcon shape — "error"/"question" render a
+ *  literal glyph, not an IndicatorIcon, so they have no registry id of their own. */
+const SHAPE_INDICATOR_ID: Record<"shell" | "star" | "worktree" | "branch", string> = {
+	shell: "sidebar.shell",
+	star: "sidebar.main",
+	worktree: "sidebar.worktree",
+	branch: "sidebar.branch",
+};
+
+/** Label + CSS class per in-progress git operation kind, shown on a worktree's branch row. */
+const GIT_OP_BADGE: Record<GitOpKind, { label: string; cls: string }> = {
+	rebase: { label: "Rebasing", cls: s.gitOpRebase },
+	merge: { label: "Merging", cls: s.gitOpMerge },
+	"cherry-pick": { label: "Cherry-picking", cls: s.gitOpCherryPick },
+	revert: { label: "Reverting", cls: s.gitOpRevert },
+	bisect: { label: "Bisecting", cls: s.gitOpBisect },
 };
 
 /** Branch icon component — icon shape and color driven by terminal state.
@@ -167,52 +187,14 @@ export const BranchIcon: Component<BranchIconProps> = (props) => {
 			title={colorClass() === "background" ? t("tabBar.backgroundWork", "Background work") : undefined}
 		>
 			{(() => {
-				switch (iconShape()) {
-					case "error":
-						return "!";
-					case "question":
-						return "?";
-					case "shell":
-						return (
-							<svg viewBox="0 0 16 16" width="12" height="12" fill="currentColor">
-								<path d="M1 3l5 5-5 5h2l5-5-5-5H1zm7 9h7v2H8v-2z" />
-							</svg>
-						);
-					case "star":
-						return (
-							<svg viewBox="0 0 16 16" width="12" height="12" fill="currentColor">
-								<path d="M9.2 1.2v4.4L13 3.2a1.3 1.3 0 1 1 1.3 2.3L10.5 8l3.8 2.5a1.3 1.3 0 1 1-1.3 2.3L9.2 10.4v4.4a1.2 1.2 0 0 1-2.4 0v-4.4L3 13a1.3 1.3 0 1 1-1.3-2.3L5.5 8 1.7 5.5A1.3 1.3 0 0 1 3 3.2l3.8 2.4V1.2a1.2 1.2 0 0 1 2.4 0z" />
-							</svg>
-						);
-					case "merged":
-						/* Option-key shape: the line that left the trunk has rejoined it. */
-						return (
-							<svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true">
-								<path
-									d="M1.5 4.5h3.5l5 7h4.5M9.5 4.5h5"
-									fill="none"
-									stroke="currentColor"
-									stroke-width="1.6"
-									stroke-linecap="round"
-									stroke-linejoin="round"
-								/>
-							</svg>
-						);
-					default:
-						/* Alternative-key shape for any branch or worktree: a line forking off the trunk. */
-						return (
-							<svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true">
-								<path
-									d="M1.5 11.5h3.5l5-7h4.5M9.5 11.5h5"
-									fill="none"
-									stroke="currentColor"
-									stroke-width="1.6"
-									stroke-linecap="round"
-									stroke-linejoin="round"
-								/>
-							</svg>
-						);
-				}
+				const shape = iconShape();
+				if (shape === "error") return "!";
+				if (shape === "question") return "?";
+				// Main's Option-key "merged" glyph is not a customizable registry entry
+				// (sidebar.merged is the merged badge's color); it renders the fixed icon.
+				if (shape === "merged") return <IndicatorIcon id="mergedKey" size={12} />;
+				const registryId = SHAPE_INDICATOR_ID[shape];
+				return <IndicatorIcon id={resolveIconId(settingsStore.state.indicatorOverrides, registryId)} size={12} />;
 			})()}
 		</span>
 	);
@@ -537,7 +519,7 @@ const CrossRepoChildren: Component<{ parentId: string; repoPath: string }> = (pr
 };
 
 /** Collapsible activity card for the terminals attached to a branch. */
-const BranchTabList: Component<{ terminalIds: string[]; repoPath: string }> = (props) => {
+export const BranchTabList: Component<{ terminalIds: string[]; repoPath: string }> = (props) => {
 	const sessionMenu = createContextMenu();
 	const [menuTerminalId, setMenuTerminalId] = createSignal<string | null>(null);
 	const copyItems = createSessionCopyItems(menuTerminalId, sessionMenu.visible);
@@ -910,7 +892,7 @@ export const BranchItem: Component<{
 
 	const shortcutHint = () => (props.shortcutIndex !== undefined ? keyFor(`switch-branch-${props.shortcutIndex}`) : "");
 	const prBadge = () => (
-		<Show when={pr()}>
+		<Show when={pr() && settingsStore.state.showPrBadges}>
 			<span
 				class={(() => {
 					const st = pr()?.state?.toLowerCase();
@@ -1398,14 +1380,16 @@ export const BranchItem: Component<{
 						<BranchItemBadge repoPath={props.repoPath} branch={props.branch.branchName} />
 						<HandReceiptChip path={props.branch.worktreePath ?? props.repoPath} branch={props.branch.branchName} />
 					</Show>
-					<Show when={props.branch.isRebasing && !props.branch.isMain}>
-						<span
-							class={s.rebasingBadge}
-							data-tooltip="This worktree has a rebase/merge/cherry-pick in progress — it will not be auto-cleaned up until it's resolved or aborted"
-							data-tooltip-pos="bottom"
-						>
-							Rebasing
-						</span>
+					<Show when={settingsStore.state.showGitState ? props.branch.gitOp : undefined}>
+						{(kind) => (
+							<span
+								class={cx(s.gitOpBadge, GIT_OP_BADGE[kind()].cls)}
+								data-tooltip={`This worktree has a ${GIT_OP_BADGE[kind()].label.toLowerCase()} in progress — it will not be auto-cleaned up until it's resolved`}
+								data-tooltip-pos="bottom"
+							>
+								{GIT_OP_BADGE[kind()].label}
+							</span>
+						)}
 					</Show>
 					{/* The badge answers one question — what would removing this workspace
 				    lose? A main checkout is never removed here, so it gets no badge at
@@ -1462,18 +1446,27 @@ export const BranchItem: Component<{
 							);
 						}}
 					</Show>
-					<Show when={!rich() && (props.branch.lifecycleStatus?.commitStatus === "unmerged" || pr() || hasDiff())}>
+					<Show
+						when={
+							!rich() &&
+							(props.branch.lifecycleStatus?.commitStatus === "unmerged" ||
+								(pr() && settingsStore.state.showPrBadges) ||
+								(hasDiff() && settingsStore.state.showDiffStats))
+						}
+					>
 						<div class={s.branchBadgeStack}>
 							<Show when={!rich() && props.branch.lifecycleStatus?.commitStatus === "unmerged"}>
 								<UnmergedMarker />
 							</Show>
 							{prBadge()}
-							<StatsBadge
-								additions={props.branch.additions}
-								deletions={props.branch.deletions}
-								dirtyFiles={props.branch.lifecycleStatus?.dirtyFiles ?? undefined}
-								onClick={props.onShowChanges ? showChanges : undefined}
-							/>
+							<Show when={settingsStore.state.showDiffStats}>
+								<StatsBadge
+									additions={props.branch.additions}
+									deletions={props.branch.deletions}
+									dirtyFiles={props.branch.lifecycleStatus?.dirtyFiles ?? undefined}
+									onClick={props.onShowChanges ? showChanges : undefined}
+								/>
+							</Show>
 						</div>
 					</Show>
 					<span
@@ -1501,12 +1494,14 @@ export const BranchItem: Component<{
 									</span>
 								)}
 							</Show>
-							<StatsBadge
-								additions={props.branch.additions}
-								deletions={props.branch.deletions}
-								dirtyFiles={props.branch.lifecycleStatus?.dirtyFiles ?? undefined}
-								onClick={props.onShowChanges ? showChanges : undefined}
-							/>
+							<Show when={settingsStore.state.showDiffStats}>
+								<StatsBadge
+									additions={props.branch.additions}
+									deletions={props.branch.deletions}
+									dirtyFiles={props.branch.lifecycleStatus?.dirtyFiles ?? undefined}
+									onClick={props.onShowChanges ? showChanges : undefined}
+								/>
+							</Show>
 							{dirtyBadge()}
 							<Show when={facts().state}>
 								{(state) => (
