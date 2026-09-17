@@ -22,8 +22,8 @@ fn current() -> Value {
             .collect()
     };
     json!({
-        "advertised": by_name(native_tool_definitions()),
-        "validating": by_name(native_validation_tool_definitions()),
+        "advertised": by_name(native_tool_definitions(true, true)),
+        "validating": by_name(native_validation_tool_definitions(true, true)),
     })
 }
 

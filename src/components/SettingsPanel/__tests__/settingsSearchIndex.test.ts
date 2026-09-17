@@ -69,7 +69,9 @@ const UNINDEXABLE: Record<string, { dynamic: number; orphans: number }> = {
 	"remote-machines": { dynamic: 1, orphans: 0 },
 	plugins: { dynamic: 1, orphans: 0 },
 	// Shared editor: runtime title and placement captions, plus eleven per-prompt fields.
-	"smart-prompts": { dynamic: 3, orphans: 11 },
+	// The headless-agent `<optgroup label={...}>` moved into the shared HeadlessAgentSelect.tsx
+	// (wip settings part 2/6), outside this tab's scanned files: one dynamic fewer than main.
+	"smart-prompts": { dynamic: 2, orphans: 11 },
 	// The per-agent "Native status signals", "Prevent alternate screen", and
 	// "Accept workspace trust for managed spawns" toggles sit in runtime-rendered
 	// cards and have no static scroll target; their static captions are orphans. Workspace trust appears only in the
@@ -78,11 +80,14 @@ const UNINDEXABLE: Record<string, { dynamic: number; orphans: number }> = {
 	// The machine selector is indexed under the page header. The
 	// idle-close control sits inside a collapsed, per-agent card: search cannot
 	// identify which card to expand or scroll to its hidden control. Neither has
-	// a stable search target.
+	// a stable search target. The per-agent "Prefer TUICommander agent
+	// spawning" and "Prefer TUICommander messaging" toggles sit in that same
+	// collapsed card.
 	// Named run editors add eight persistent field labels, but search cannot open their runtime forms.
 	// The per-agent "Launch instructions for <agent>" editor names its agent at
 	// runtime, inside a collapsed card; the global editor is indexed.
-	agents: { dynamic: 2, orphans: 20 },
+	// main's 2/20 plus the two Prefer TUICommander toggles (orphans) and their runtime-gated hint.
+	agents: { dynamic: 3, orphans: 22 },
 	// The `<optgroup label={provider.name}>` inside the default-model picker. It
 	// groups the options by provider and is not a setting anybody can scroll to.
 	"ai-chat": { dynamic: 1, orphans: 0 },
@@ -196,6 +201,8 @@ describe("settings search index — drift guard", () => {
 			"Track agent intent",
 			"Collect progress",
 			"Show suggested follow-ups",
+			"Prefer TUICommander agent spawning",
+			"Prefer TUICommander messaging",
 		]);
 		expect(SETTINGS_SEARCH_INDEX).toContainEqual({
 			tab: "agents",

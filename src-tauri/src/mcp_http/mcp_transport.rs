@@ -43,6 +43,8 @@ use super::mcp_transport_ancillary::resolve_mcp_origin_session;
 #[cfg(test)]
 use super::mcp_transport_ancillary::resolve_toast_sound;
 #[cfg(test)]
+use super::mcp_transport_ancillary::sanitize_branch_for_suggested_prompt;
+#[cfg(test)]
 use super::mcp_transport_ancillary::worktree_remove_success_response;
 #[cfg(test)]
 use super::mcp_transport_catalogue::InstructionContext;
@@ -52,12 +54,18 @@ pub(crate) use super::mcp_transport_catalogue::META_TOOL_NAMES;
 use super::mcp_transport_catalogue::NATIVE_TOOL_SUMMARIES;
 #[cfg(test)]
 use super::mcp_transport_catalogue::RepoSummary;
+#[cfg(test)]
+use super::mcp_transport_catalogue::agent_tool_definition;
 use super::mcp_transport_catalogue::build_mcp_instructions;
 use super::mcp_transport_catalogue::build_mcp_instructions_for_mode;
 use super::mcp_transport_catalogue::build_mcp_instructions_for_session;
 #[cfg(test)]
+use super::mcp_transport_catalogue::default_tool_gates;
+#[cfg(test)]
 use super::mcp_transport_catalogue::filtered_native_tools;
+#[cfg(test)]
 use super::mcp_transport_catalogue::handle_call_tool;
+use super::mcp_transport_catalogue::handle_call_tool_for_client;
 use super::mcp_transport_catalogue::handle_get_tool_schema_for_session;
 use super::mcp_transport_catalogue::handle_search_tools_for_session;
 use super::mcp_transport_catalogue::merged_tool_definitions;
@@ -337,6 +345,60 @@ pub(crate) fn marker_flags_for_agent(state: &AppState, agent_type: Option<&str>)
     crate::launch_instructions::marker_flags(&state.config.read(), &agents_cfg, agent_type)
 }
 
+/// Resolve both `prefer_tuic_spawning` and `prefer_tuic_messaging` for an
+/// agent type from a single `load_agents_config()` read (mirrors
+/// `marker_flags_for_agent`'s shape). Both default ON. Turning either off
+/// does not disable the underlying spawn/messaging tool or API — it only
+/// removes that half's guidance from the MCP `initialize` instructions, so
+/// an agent type that has its own native subagent/Task tool and/or its own
+/// cross-agent messaging (e.g. Claude Code's SendMessage) isn't steered
+/// toward TUIC's in preference to it. The two are independent: an agent type
+/// can prefer TUIC for one and its own native tooling for the other, in
+/// either direction.
+///
+/// A single shared read matters, not just to avoid the duplicate disk I/O:
+/// `build_mcp_instructions` uses both values to render ONE instructions
+/// response, and `resolve_prefer_tuic_spawning`/`resolve_prefer_tuic_messaging`
+/// previously each ran their own independent `load_agents_config()` call —
+/// two reads a Settings save could land between, producing one response
+/// whose spawn- and messaging-gated sections reflect two different disk
+/// snapshots of `agents.json`.
+pub(super) fn prefer_tuic_flags_for_agent(agent_type: Option<&str>) -> (bool, bool) {
+    // Plain read, not `load_agents_config()`: catalogue discovery (tools/list,
+    // get_tool_schema, search_tools) renders with these flags, and discovery
+    // never runs launch-configuration migrations (main's
+    // `read_agent_run_configs` rule). No migration touches these two flags.
+    let agents_cfg: crate::config::AgentsConfig =
+        crate::config::load_json_config(crate::config::AGENTS_CONFIG_FILE);
+    let agent_settings = agent_type.and_then(|t| agents_cfg.agents.get(t));
+
+    let prefer_spawning = agent_settings
+        .and_then(|s| s.prefer_tuic_spawning)
+        .unwrap_or(true);
+    let prefer_messaging = agent_settings
+        .and_then(|s| s.prefer_tuic_messaging)
+        .unwrap_or(true);
+
+    (prefer_spawning, prefer_messaging)
+}
+
+/// Same rule as [`prefer_tuic_flags_for_agent`], keyed by client name.
+/// Test-only: production code that needs both flags calls
+/// `prefer_tuic_flags_for_agent` directly so they come from a single
+/// `load_agents_config()` snapshot; these thin per-flag wrappers exist only
+/// so tests that care about one flag at a time don't need the tuple.
+#[cfg(test)]
+fn resolve_prefer_tuic_messaging(client_name: Option<&str>) -> bool {
+    prefer_tuic_flags_for_agent(resolve_agent_type(client_name)).1
+}
+
+/// Same rule as [`prefer_tuic_flags_for_agent`], keyed by client name. See
+/// [`resolve_prefer_tuic_messaging`]'s doc comment.
+#[cfg(test)]
+fn resolve_prefer_tuic_spawning(client_name: Option<&str>) -> bool {
+    prefer_tuic_flags_for_agent(resolve_agent_type(client_name)).0
+}
+
 pub(crate) use crate::launch_service::session::emit_close_html_tabs;
 
 /// Handle an MCP tools/call request, executing against the app state directly (no HTTP round-trip).
@@ -485,6 +547,31 @@ pub(crate) async fn handle_mcp_tool_call_with_context(
     mcp_session_id: Option<&str>,
     managed_parent_cwd: Option<&str>,
 ) -> serde_json::Value {
+    handle_mcp_tool_call_for_client(
+        state,
+        caller,
+        name,
+        args,
+        mcp_session_id,
+        managed_parent_cwd,
+        None,
+    )
+    .await
+}
+
+/// Same, for a request that names its client in `_meta` (the stateless
+/// lifecycle, and ego proxied through `tuic-bridge`'s session). That name
+/// picks the `prefer_tuic_*` flags the `agent` description is rendered with,
+/// ahead of the session, exactly as `merged_tool_definitions` does.
+pub(super) async fn handle_mcp_tool_call_for_client(
+    state: &Arc<AppState>,
+    caller: super::guards::CallerAuthority,
+    name: &str,
+    args: &serde_json::Value,
+    mcp_session_id: Option<&str>,
+    managed_parent_cwd: Option<&str>,
+    stateless_client_name: Option<&str>,
+) -> serde_json::Value {
     Box::pin(guard_secret_inspection(
         state,
         name,
@@ -496,6 +583,7 @@ pub(crate) async fn handle_mcp_tool_call_with_context(
             args,
             mcp_session_id,
             managed_parent_cwd,
+            stateless_client_name,
         ),
     ))
     .await
@@ -584,6 +672,7 @@ async fn dispatch_mcp_tool_call_with_context(
     args: &serde_json::Value,
     mcp_session_id: Option<&str>,
     managed_parent_cwd: Option<&str>,
+    stateless_client_name: Option<&str>,
 ) -> serde_json::Value {
     // `ui`, `debug` and `settings` keep their own loopback rules on the address.
     let addr = caller.addr();
@@ -606,7 +695,8 @@ async fn dispatch_mcp_tool_call_with_context(
     // answered before validation; the tool is already known to be available.
     if args["action"] == "help"
         && super::mcp_input_contract::TYPE_NOTES_IN_HELP.contains(&name)
-        && let Some(help) = super::mcp_transport_catalogue::native_tool_help(name)
+        // Type-notes tools carry no prefer_tuic-gated text; the permissive render is exact.
+        && let Some(help) = super::mcp_transport_catalogue::native_tool_help_for(name, true, true)
     {
         return help;
     }
@@ -644,10 +734,20 @@ async fn dispatch_mcp_tool_call_with_context(
         }
         return refusal;
     }
-    if args["action"] == "help"
-        && let Some(help) = super::mcp_transport_catalogue::native_tool_help(name)
-    {
-        return help;
+    if args["action"] == "help" {
+        let (prefer_spawning, prefer_messaging) =
+            super::mcp_transport_catalogue::resolve_prefer_tuic_flags_for_caller(
+                state,
+                mcp_session_id,
+                stateless_client_name,
+            );
+        if let Some(help) = super::mcp_transport_catalogue::native_tool_help_for(
+            name,
+            prefer_spawning,
+            prefer_messaging,
+        ) {
+            return help;
+        }
     }
     // Resolve client identity at dispatch level — tool handlers get a plain bool
     let is_claude_code = mcp_session_id
@@ -864,10 +964,22 @@ async fn dispatch_mcp_tool_call_with_context(
             let sid = mcp_session_id.map(str::to_owned);
             run_blocking_handler(move || handle_voice(&state, &args, sid.as_deref())).await
         }
-        "search_tools" => handle_search_tools_for_session(state, args, mcp_session_id),
-        "get_tool_schema" => handle_get_tool_schema_for_session(state, args, mcp_session_id),
+        "search_tools" => {
+            handle_search_tools_for_session(state, args, mcp_session_id, stateless_client_name)
+        }
+        "get_tool_schema" => {
+            handle_get_tool_schema_for_session(state, args, mcp_session_id, stateless_client_name)
+        }
         "call_tool" => {
-            handle_call_tool(state, caller, args, mcp_session_id, managed_parent_cwd).await
+            handle_call_tool_for_client(
+                state,
+                caller,
+                args,
+                mcp_session_id,
+                managed_parent_cwd,
+                stateless_client_name,
+            )
+            .await
         }
         super::mcp_batch::BATCH_TOOL_NAME => {
             super::mcp_batch::handle(state, caller, args, mcp_session_id, managed_parent_cwd).await
@@ -1094,6 +1206,7 @@ pub(super) async fn mcp_post(
             let is_claude_code = detect_claude_code_client(client_name);
             let requires_meta_tools = client_requires_meta_tools(client_name);
             let client_kind = super::mcp_usage_rollup::client_kind(client_name, None);
+            let agent_type = resolve_agent_type(client_name).map(str::to_string);
 
             // Extract repo_path from MCP initialize roots[0].uri (file:// URI)
             let repo_path = body["params"]["roots"]
@@ -1116,6 +1229,7 @@ pub(super) async fn mcp_post(
                 meta.is_claude_code = is_claude_code;
                 meta.requires_meta_tools = requires_meta_tools;
                 meta.client_kind = Some(client_kind);
+                meta.agent_type = agent_type.clone();
                 if repo_path.is_some() {
                     meta.repo_path = repo_path;
                 }
@@ -1131,6 +1245,7 @@ pub(super) async fn mcp_post(
                         has_sse_stream: false,
                         sse_generation: 0,
                         repo_path,
+                        agent_type: agent_type.clone(),
                     },
                 );
             }
@@ -1458,13 +1573,14 @@ pub(super) async fn mcp_post(
                     let is_error = tool_result_is_error(&result);
                     (result, is_error)
                 } else {
-                    let result = Box::pin(handle_mcp_tool_call_with_context(
+                    let result = Box::pin(handle_mcp_tool_call_for_client(
                         &state,
                         caller,
                         &tool_name,
                         args,
                         session_id_str.as_deref(),
                         managed_parent_cwd.as_deref(),
+                    request_meta_client_name(&body),
                     ))
                     .await;
                     let is_error = tool_result_is_error(&result);
@@ -1630,6 +1746,7 @@ pub(super) async fn mcp_get(
                 has_sse_stream: false,
                 sse_generation: 0,
                 repo_path: None,
+                agent_type: None,
             },
         );
     }
@@ -1798,7 +1915,7 @@ pub(super) fn end_mcp_session(state: &AppState, sid: &str) {
 // Re-export for tests — these need to be public enough for sibling test module
 #[cfg(test)]
 pub(crate) fn test_mcp_tool_definitions() -> serde_json::Value {
-    native_tool_definitions()
+    native_tool_definitions(true, true)
 }
 #[cfg(test)]
 pub(crate) fn test_translate_special_key(key: &str) -> Option<&'static str> {
@@ -1820,7 +1937,7 @@ mod critic_story_tool_text {
     /// missing from the tool text, so an agent never learns it may call it.
     #[test]
     fn story_tool_text_names_every_published_action() {
-        let definition = native_tool_definitions()
+        let definition = native_tool_definitions(true, true)
             .as_array()
             .expect("definitions")
             .iter()
@@ -1854,7 +1971,7 @@ mod critic_story_tool_text {
     /// a Done dependency without a receipt also demotes in a workflow-owned plan.
     #[test]
     fn story_tool_text_mentions_the_receipt_condition_for_dependencies() {
-        let definition = native_tool_definitions()
+        let definition = native_tool_definitions(true, true)
             .as_array()
             .expect("definitions")
             .iter()
@@ -2141,7 +2258,7 @@ mod session_placement_tests {
     // Catches: an implemented declaration omitted from the discoverable request schema.
     #[test]
     fn declare_worktree_schema_documents_caller_binding_and_http_transport() {
-        let definitions = native_tool_definitions();
+        let definitions = native_tool_definitions(true, true);
         let session = definitions
             .as_array()
             .unwrap()

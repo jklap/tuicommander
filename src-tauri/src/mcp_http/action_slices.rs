@@ -408,7 +408,7 @@ pub(super) fn full_description(tool: &str) -> Option<&'static str> {
 /// the private contract. Alternatives (`anyOf`/`oneOf`) stay with the validator.
 static REQUIRED: LazyLock<HashMap<(String, String), Vec<String>>> = LazyLock::new(|| {
     let mut required: HashMap<(String, String), Vec<String>> = HashMap::new();
-    let tools = super::mcp_transport_catalogue::native_validation_tool_definitions();
+    let tools = super::mcp_transport_catalogue::native_validation_tool_definitions(true, true);
     for tool in tools.as_array().into_iter().flatten() {
         let name = tool["name"].as_str().unwrap_or_default();
         if !SLICED_TOOLS.contains(&name) {

@@ -1310,6 +1310,7 @@ fn busy_claude_mail_probe(
             has_sse_stream: true,
             sse_generation: 0,
             repo_path: None,
+            agent_type: None,
         },
     );
     let (channel, receiver) = tokio::sync::broadcast::channel(4);
@@ -2069,6 +2070,7 @@ async fn proxied_initialize_reuses_eager_live_session_and_keeps_spawn_ready() {
             has_sse_stream: true,
             sse_generation: 0,
             repo_path: None,
+            agent_type: None,
         },
     );
     assert!(apply_initialize_identity(
@@ -2976,6 +2978,7 @@ fn live_mcp_session(state: &Arc<AppState>, sid: &str) {
             has_sse_stream: false,
             sse_generation: 0,
             repo_path: None,
+            agent_type: None,
         },
     );
 }
@@ -3232,6 +3235,7 @@ fn external_claude_channel_probe(
             has_sse_stream: true,
             sse_generation: 0,
             repo_path: None,
+            agent_type: None,
         },
     );
     let (channel, receiver) = tokio::sync::broadcast::channel(4);
@@ -3262,7 +3266,7 @@ fn denied_workflow_action_is_not_advertised() {
     let state = test_state();
     state.config.write().mcp_capabilities =
         crate::mcp_capabilities::McpCapabilities::from_legacy(&["workflow_run".into()]);
-    let workflow = filtered_native_tools(&state)
+    let workflow = filtered_native_tools(&state, true, true)
         .into_iter()
         .find(|tool| tool["name"] == "workflow")
         .unwrap();
@@ -5413,6 +5417,7 @@ fn insert_sse_session(state: &Arc<AppState>) -> String {
             has_sse_stream: false,
             sse_generation: 0,
             repo_path: None,
+            agent_type: None,
         },
     );
     sid
@@ -5651,6 +5656,7 @@ fn a_native_tool_call_does_not_read_repo_settings() {
             client_kind: None,
             // A repo_path is what makes the allowlist lookup reach the disk.
             repo_path: Some("/test/repo".to_string()),
+            agent_type: None,
             has_sse_stream: false,
             sse_generation: 0,
         },
@@ -5865,7 +5871,7 @@ async fn single_settings_opt_in_exposes_tool() {
     *state.config.write() = defaults.clone();
     rebuild_tool_search_index(&state);
     assert!(
-        !filtered_native_tools(&state)
+        !filtered_native_tools(&state, true, true)
             .iter()
             .any(|tool| tool["name"] == "settings"),
         "default must keep settings off"
@@ -5876,7 +5882,7 @@ async fn single_settings_opt_in_exposes_tool() {
     let effects = crate::config::commit_config_save(&state, defaults, requested).unwrap();
     assert!(effects.tools_changed, "MCP clients must refresh tools/list");
     assert!(
-        filtered_native_tools(&state)
+        filtered_native_tools(&state, true, true)
             .iter()
             .any(|tool| tool["name"] == "settings"),
         "one switch must expose settings"
@@ -5892,7 +5898,7 @@ async fn single_settings_opt_in_exposes_tool() {
     assert!(reply["fields"].is_array(), "{reply}");
     // Diagnostics keeps its own switch.
     assert!(
-        !filtered_native_tools(&state)
+        !filtered_native_tools(&state, true, true)
             .iter()
             .any(|tool| tool["name"] == "debug")
     );
@@ -6407,7 +6413,7 @@ fn managed_reconnect_missing_context_is_bounded_and_never_guesses_a_peer() {
 #[tokio::test]
 async fn native_input_contracts_compile_without_external_resolution() {
     let state = test_state();
-    for tool in native_tool_definitions().as_array().unwrap() {
+    for tool in native_tool_definitions(true, true).as_array().unwrap() {
         let name = tool["name"].as_str().unwrap();
         // Missing mandatory arguments must be an argument/handler rejection,
         // never an invalid contract or an attempted external schema fetch.
@@ -7240,7 +7246,7 @@ async fn migrated_capability_denials_filter_every_public_surface_without_index_r
         let schema = handle_get_tool_schema_for_session(
             &state,
             &serde_json::json!({"tool_name":tool}),
-            caller,
+            caller, None,
         );
         let actions = schema["inputSchema"]["properties"]["action"]["enum"]
             .as_array()
@@ -7253,7 +7259,7 @@ async fn migrated_capability_denials_filter_every_public_surface_without_index_r
             actions.iter().any(|value| value == sibling),
             "{old}: {schema}"
         );
-        for definition in filtered_native_tools(&state)
+        for definition in filtered_native_tools(&state, true, true)
             .iter()
             .filter(|entry| entry["name"] == tool)
         {
@@ -7262,7 +7268,7 @@ async fn migrated_capability_denials_filter_every_public_surface_without_index_r
         let search = handle_search_tools_for_session(
             &state,
             &serde_json::json!({"query":match tool { "agent" => "Managed peers mail", "ui" => "TUIC interaction", _ => unreachable!() }, "limit":1, "schema_byte_budget":65536}),
-            caller,
+            caller, None,
         );
         // Multi-action tools are discovered per action: the identity query answers
         // with an allowed action, and asking for the denied action finds nothing.
@@ -7275,7 +7281,7 @@ async fn migrated_capability_denials_filter_every_public_surface_without_index_r
         let asked = handle_search_tools_for_session(
             &state,
             &serde_json::json!({"query": action.replace('_', " "), "limit": 100, "schema_byte_budget": 65536}),
-            caller,
+            caller, None,
         );
         let leaked = std::iter::once(&asked["top_schema"])
             .chain(asked["schemas"].as_array().into_iter().flatten())

@@ -90,8 +90,8 @@ export const SETTINGS_SEARCH_INDEX: SettingsSearchEntry[] = [
 	{ tab: "general", section: "ego", sectionKey: "general.heading.ego" },
 	{ tab: "general", section: "AI chat defaults" },
 	{ tab: "general", section: "General", sectionKey: "general.heading.general" },
-	{ tab: "general", section: "Window", sectionKey: "general.heading.window", platform: "desktop" },
 	{ tab: "general", section: "Confirmations", sectionKey: "general.heading.confirmations" },
+	{ tab: "general", section: "Window", sectionKey: "general.heading.window", platform: "desktop" },
 	{ tab: "general", section: "Power Management", sectionKey: "general.heading.powerManagement" },
 	{ tab: "general", section: "Resource Limits" },
 	{ tab: "general", section: "Updates", sectionKey: "general.heading.updates" },
@@ -132,13 +132,6 @@ export const SETTINGS_SEARCH_INDEX: SettingsSearchEntry[] = [
 	{ tab: "general", section: "General", label: "Show agent context bar" },
 	{
 		tab: "general",
-		section: "Window",
-		label: "Restore window size and position on launch",
-		labelKey: "general.toggle.restoreWindowGeometry",
-		platform: "desktop",
-	},
-	{
-		tab: "general",
 		section: "Confirmations",
 		label: "When closing the main window",
 		labelKey: "general.label.closeBehavior",
@@ -169,6 +162,13 @@ export const SETTINGS_SEARCH_INDEX: SettingsSearchEntry[] = [
 		section: "Confirmations",
 		label: "Confirm before closing a tab",
 		labelKey: "general.toggle.confirmBeforeClosingTab",
+	},
+	{
+		tab: "general",
+		section: "Window",
+		label: "Restore window size and position on launch",
+		labelKey: "general.toggle.restoreWindowGeometry",
+		platform: "desktop",
 	},
 	{
 		tab: "general",

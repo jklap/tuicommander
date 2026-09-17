@@ -3,7 +3,7 @@
 const SLICED: [&str; 4] = ["agent", "session", "repo", "ui"];
 
 fn advertised(name: &str) -> serde_json::Value {
-    native_tool_definitions()
+    native_tool_definitions(true, true)
         .as_array()
         .unwrap()
         .iter()
@@ -18,7 +18,7 @@ fn slice(tool: &str, action: &str) -> serde_json::Value {
 }
 
 fn top(state: &Arc<AppState>, query: &str, session: Option<&str>) -> serde_json::Value {
-    handle_search_tools_for_session(state, &serde_json::json!({ "query": query }), session)
+    handle_search_tools_for_session(state, &serde_json::json!({ "query": query }), session, None)
 }
 
 /// Catches: a new field that no action claims never reaches any action schema, and a
@@ -227,19 +227,19 @@ fn child_cannot_discover_a_role_denied_action() {
     let denied = handle_get_tool_schema_for_session(
         &state,
         &serde_json::json!({"tool_name": "agent", "action": "launch"}),
-        child,
+        child, None,
     );
     assert!(denied["error"].as_str().is_some(), "{denied}");
     let denied = handle_get_tool_schema_for_session(
         &state,
         &serde_json::json!({"tool_name": "agent_launch"}),
-        child,
+        child, None,
     );
     assert!(denied["error"].as_str().is_some(), "{denied}");
     let allowed = handle_get_tool_schema_for_session(
         &state,
         &serde_json::json!({"tool_name": "agent", "action": "send"}),
-        child,
+        child, None,
     );
     assert_eq!(allowed["_meta"]["tuic/action"], "send", "{allowed}");
 }
@@ -313,7 +313,7 @@ fn every_action_slice_is_a_strict_mcp_tool_object() {
 #[test]
 fn every_action_has_a_name_of_its_own() {
     let mut seen = std::collections::HashSet::new();
-    let natives: Vec<String> = native_tool_definitions()
+    let natives: Vec<String> = native_tool_definitions(true, true)
         .as_array()
         .unwrap()
         .iter()
@@ -392,7 +392,7 @@ fn search_ships_prerequisites_and_next_actions_within_the_cap() {
     let none = handle_search_tools_for_session(
         &state,
         &serde_json::json!({"query": "send message to peer agent", "schema_byte_budget": 0}),
-        caller,
+        caller, None,
     );
     assert!(
         none.get("schemas").is_none() && none.get("top_schema").is_none(),
