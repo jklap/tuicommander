@@ -121,6 +121,10 @@ pub(super) const REPO_GUIDE: Guide = &[
         "worktree_remove: path+branch, or path+worktree_path for detached checkout (must be clean, branch-reachable, no live sessions). ",
     ),
     (
+        &["worktree_setup_status"],
+        "worktree_setup_status: path+branch required; polls the background Setup Script: running|not_configured|completed (+exit_code/error)|unknown. ",
+    ),
+    (
         &["archived_list"],
         "archived_list: path required; __archived checkouts with size, status (!! = ignored build output) and blocker. ",
     ),
@@ -301,6 +305,7 @@ const REPO_ACTION_FIELDS: Fields = &[
             "expected_fingerprint",
         ],
     ),
+    ("worktree_setup_status", &["path", "branch"]),
     ("archived_list", &["path"]),
     ("archived_remove", &["path", "worktree_path"]),
     ("orphan_cleanup_answer", &["path", "decision"]),

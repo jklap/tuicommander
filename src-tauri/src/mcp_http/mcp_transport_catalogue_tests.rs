@@ -822,9 +822,9 @@ fn repo_tool_lists_retained_worktree_actions_and_branch_parameter() {
             "worktree_list",
             "worktree_create",
             "worktree_remove",
+            "worktree_setup_status",
         ],
     );
-
     let params = &repo["inputSchema"]["properties"];
     assert!(params.get("issue_number").is_none());
     assert!(params.get("filter").is_none());
@@ -1001,8 +1001,8 @@ fn instructions_give_callable_lookup_free_mail_paths() {
         native_tools: vec!["agent".into()],
         ..Default::default()
     };
-    let collapsed = render_mcp_instructions(None, true, (true, true), true, &ctx);
-    let classic = render_mcp_instructions(None, false, (true, true), true, &ctx);
+    let collapsed = render_mcp_instructions(None, true, (true, true), true, &ctx, &default_tool_gates());
+    let classic = render_mcp_instructions(None, false, (true, true), true, &ctx, &default_tool_gates());
     assert!(
         collapsed.contains("`call_tool tool_name=agent_send arguments={to:\"parent\","),
         "{collapsed}"

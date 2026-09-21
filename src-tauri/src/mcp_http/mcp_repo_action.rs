@@ -17,22 +17,22 @@ fn decode_progress_input<'de, D: Deserializer<'de>>(
 pub(super) enum RepoAction {
     List {},
     Add {
-        /// Absolute path to git repository (required for worktree_list, worktree_lifecycle, worktree_create, worktree_remove, branch_delete, progress_list, get_settings, set_settings; optional filter for status)
+        /// Absolute path to git repository (required for worktree_list, worktree_lifecycle, worktree_create, worktree_remove, worktree_setup_status, branch_delete, progress_list, get_settings, set_settings; optional filter for status)
         path: String,
     },
     Active {},
     Status {
-        /// Absolute path to git repository (required for worktree_list, worktree_lifecycle, worktree_create, worktree_remove, branch_delete, progress_list, get_settings, set_settings; optional filter for status)
+        /// Absolute path to git repository (required for worktree_list, worktree_lifecycle, worktree_create, worktree_remove, worktree_setup_status, branch_delete, progress_list, get_settings, set_settings; optional filter for status)
         path: Option<String>,
     },
     BranchIntegrations {
-        /// Absolute path to git repository (required for worktree_list, worktree_lifecycle, worktree_create, worktree_remove, branch_delete, progress_list, get_settings, set_settings; optional filter for status)
+        /// Absolute path to git repository (required for worktree_list, worktree_lifecycle, worktree_create, worktree_remove, worktree_setup_status, branch_delete, progress_list, get_settings, set_settings; optional filter for status)
         path: String,
     },
     BranchIntegration {
-        /// Absolute path to git repository (required for worktree_list, worktree_lifecycle, worktree_create, worktree_remove, branch_delete, progress_list, get_settings, set_settings; optional filter for status)
+        /// Absolute path to git repository (required for worktree_list, worktree_lifecycle, worktree_create, worktree_remove, worktree_setup_status, branch_delete, progress_list, get_settings, set_settings; optional filter for status)
         path: String,
-        /// Local branch name (required for worktree_lifecycle, worktree_remove and branch_delete; for worktree_create, a descriptive name for the task, e.g. fix/<topic>; random if omitted)
+        /// Local branch name (required for worktree_lifecycle, worktree_remove, worktree_setup_status and branch_delete; for worktree_create, a descriptive name for the task, e.g. fix/<topic>; random if omitted)
         branch: String,
     },
     SafeWorktrees {
@@ -40,28 +40,28 @@ pub(super) enum RepoAction {
         path: String,
     },
     WorktreeList {
-        /// Absolute path to git repository (required for worktree_list, worktree_lifecycle, worktree_create, worktree_remove, branch_delete, progress_list, get_settings, set_settings; optional filter for status)
+        /// Absolute path to git repository (required for worktree_list, worktree_lifecycle, worktree_create, worktree_remove, worktree_setup_status, branch_delete, progress_list, get_settings, set_settings; optional filter for status)
         path: String,
     },
     WorktreeLifecycle {
-        /// Absolute path to git repository (required for worktree_list, worktree_lifecycle, worktree_create, worktree_remove, branch_delete, progress_list, get_settings, set_settings; optional filter for status)
+        /// Absolute path to git repository (required for worktree_list, worktree_lifecycle, worktree_create, worktree_remove, worktree_setup_status, branch_delete, progress_list, get_settings, set_settings; optional filter for status)
         path: String,
-        /// Local branch name (required for worktree_lifecycle, worktree_remove and branch_delete; for worktree_create, a descriptive name for the task, e.g. fix/<topic>; random if omitted)
+        /// Local branch name (required for worktree_lifecycle, worktree_remove, worktree_setup_status and branch_delete; for worktree_create, a descriptive name for the task, e.g. fix/<topic>; random if omitted)
         branch: String,
     },
     WorktreeCreate {
-        /// Local branch name (required for worktree_lifecycle, worktree_remove and branch_delete; for worktree_create, a descriptive name for the task, e.g. fix/<topic>; random if omitted)
+        /// Local branch name (required for worktree_lifecycle, worktree_remove, worktree_setup_status and branch_delete; for worktree_create, a descriptive name for the task, e.g. fix/<topic>; random if omitted)
         branch: Option<String>,
         /// Base ref to branch from, default HEAD (action=worktree_create)
         base_ref: Option<String>,
         /// Auto-create a PTY session in the worktree (action=worktree_create, default false)
         spawn_session: Option<bool>,
-        /// Absolute path to git repository (required for worktree_list, worktree_lifecycle, worktree_create, worktree_remove, branch_delete, progress_list, get_settings, set_settings; optional filter for status)
+        /// Absolute path to git repository (required for worktree_list, worktree_lifecycle, worktree_create, worktree_remove, worktree_setup_status, branch_delete, progress_list, get_settings, set_settings; optional filter for status)
         path: String,
     },
     #[schemars(extend("anyOf" = [{"required":["branch"]},{"required":["worktree_path"]}]))]
     WorktreeRemove {
-        /// Local branch name (required for worktree_lifecycle, worktree_remove and branch_delete; for worktree_create, a descriptive name for the task, e.g. fix/<topic>; random if omitted)
+        /// Local branch name (required for worktree_lifecycle, worktree_remove, worktree_setup_status and branch_delete; for worktree_create, a descriptive name for the task, e.g. fix/<topic>; random if omitted)
         branch: Option<String>,
         /// action=worktree_remove: absolute path of a detached (orphan) checkout, instead of branch; action=archived_remove: the one archived checkout to remove
         worktree_path: Option<String>,
@@ -73,30 +73,36 @@ pub(super) enum RepoAction {
         override_lock: Option<bool>,
         /// action=worktree_remove: lifecycle fingerprint shown at force confirmation. Removal refuses if the worktree changed.
         expected_fingerprint: Option<String>,
-        /// Absolute path to git repository (required for worktree_list, worktree_lifecycle, worktree_create, worktree_remove, branch_delete, progress_list, get_settings, set_settings; optional filter for status)
+        /// Absolute path to git repository (required for worktree_list, worktree_lifecycle, worktree_create, worktree_remove, worktree_setup_status, branch_delete, progress_list, get_settings, set_settings; optional filter for status)
         path: String,
+    },
+    WorktreeSetupStatus {
+        /// Absolute path to git repository (required for worktree_list, worktree_lifecycle, worktree_create, worktree_remove, worktree_setup_status, branch_delete, progress_list, get_settings, set_settings; optional filter for status)
+        path: String,
+        /// Local branch name (required for worktree_lifecycle, worktree_remove, worktree_setup_status and branch_delete; for worktree_create, a descriptive name for the task, e.g. fix/<topic>; random if omitted)
+        branch: String,
     },
     ArchivedList {
         worktree_path: Option<String>,
-        /// Absolute path to git repository (required for worktree_list, worktree_lifecycle, worktree_create, worktree_remove, branch_delete, progress_list, get_settings, set_settings; optional filter for status)
+        /// Absolute path to git repository (required for worktree_list, worktree_lifecycle, worktree_create, worktree_remove, worktree_setup_status, branch_delete, progress_list, get_settings, set_settings; optional filter for status)
         path: String,
     },
     ArchivedRemove {
         /// action=worktree_remove: absolute path of a detached (orphan) checkout, instead of branch; action=archived_remove: the one archived checkout to remove
         worktree_path: Option<String>,
-        /// Absolute path to git repository (required for worktree_list, worktree_lifecycle, worktree_create, worktree_remove, branch_delete, progress_list, get_settings, set_settings; optional filter for status)
+        /// Absolute path to git repository (required for worktree_list, worktree_lifecycle, worktree_create, worktree_remove, worktree_setup_status, branch_delete, progress_list, get_settings, set_settings; optional filter for status)
         path: String,
     },
     OrphanCleanupAnswer {
-        /// Absolute path to git repository (required for worktree_list, worktree_lifecycle, worktree_create, worktree_remove, branch_delete, progress_list, get_settings, set_settings; optional filter for status)
+        /// Absolute path to git repository (required for worktree_list, worktree_lifecycle, worktree_create, worktree_remove, worktree_setup_status, branch_delete, progress_list, get_settings, set_settings; optional filter for status)
         path: String,
         /// action=orphan_cleanup_answer: remove or keep the pending orphan cleanup for path
         decision: String,
     },
     BranchDelete {
-        /// Absolute path to git repository (required for worktree_list, worktree_lifecycle, worktree_create, worktree_remove, branch_delete, progress_list, get_settings, set_settings; optional filter for status)
+        /// Absolute path to git repository (required for worktree_list, worktree_lifecycle, worktree_create, worktree_remove, worktree_setup_status, branch_delete, progress_list, get_settings, set_settings; optional filter for status)
         path: String,
-        /// Local branch name (required for worktree_lifecycle, worktree_remove and branch_delete; for worktree_create, a descriptive name for the task, e.g. fix/<topic>; random if omitted)
+        /// Local branch name (required for worktree_lifecycle, worktree_remove, worktree_setup_status and branch_delete; for worktree_create, a descriptive name for the task, e.g. fix/<topic>; random if omitted)
         branch: String,
     },
     ProgressList {
@@ -105,15 +111,15 @@ pub(super) enum RepoAction {
         #[schemars(with = "Option<serde_json::Map<String, serde_json::Value>>")]
         #[serde(default, deserialize_with = "decode_progress_input")]
         input: Option<Result<crate::progress::ProgressListInput, String>>,
-        /// Absolute path to git repository (required for worktree_list, worktree_lifecycle, worktree_create, worktree_remove, branch_delete, progress_list, get_settings, set_settings; optional filter for status)
+        /// Absolute path to git repository (required for worktree_list, worktree_lifecycle, worktree_create, worktree_remove, worktree_setup_status, branch_delete, progress_list, get_settings, set_settings; optional filter for status)
         path: String,
     },
     GetSettings {
-        /// Absolute path to git repository (required for worktree_list, worktree_lifecycle, worktree_create, worktree_remove, branch_delete, progress_list, get_settings, set_settings; optional filter for status)
+        /// Absolute path to git repository (required for worktree_list, worktree_lifecycle, worktree_create, worktree_remove, worktree_setup_status, branch_delete, progress_list, get_settings, set_settings; optional filter for status)
         path: String,
     },
     SetSettings {
-        /// Absolute path to git repository (required for worktree_list, worktree_lifecycle, worktree_create, worktree_remove, branch_delete, progress_list, get_settings, set_settings; optional filter for status)
+        /// Absolute path to git repository (required for worktree_list, worktree_lifecycle, worktree_create, worktree_remove, worktree_setup_status, branch_delete, progress_list, get_settings, set_settings; optional filter for status)
         path: String,
         /// action=set_settings: repository setting keys to change, e.g. {"after_merge":"delete"}; null restores the inherited default
         settings: serde_json::Map<String, serde_json::Value>,
