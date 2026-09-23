@@ -329,7 +329,9 @@ async fn execute_request(
                 }
                 record.stage = "worktree_started".into();
                 journal.save(&key, &mut record)?;
-                match super::workspace::create_worktree_shared(
+                // Unattended launch (C18a): wait for warm -> file sync -> Setup Script,
+                // so the child never starts in a half-set-up worktree.
+                match super::workspace::create_worktree_shared_with_setup(
                     state,
                     super::workspace::CreateWorktreeOptions {
                         base_repo: new.repo_path.clone(),
@@ -340,10 +342,18 @@ async fn execute_request(
                         creator_peer: Some(request.parent_session_id.clone()),
                         create_branch: true,
                     },
+                    super::workspace::SetupChainMode::Wait,
                 )
                 .await
                 {
-                    Ok(created) => {
+                    Ok((created, Some(setup_failure))) => {
+                        record.workspace_path = Some(created.path);
+                        record.stage = "blocked".into();
+                        record.reason = Some(format!("setup_script_failed: {setup_failure}"));
+                        journal.save(&key, &mut record)?;
+                        return Ok(receipt(state, &record));
+                    }
+                    Ok((created, None)) => {
                         record.workspace_path = Some(created.path);
                         #[cfg(test)]
                         if fault == Fault::AfterWorktreeEffect {

@@ -7,57 +7,6 @@ pub(crate) struct WorkspaceError {
     pub message: String,
 }
 
-struct PendingWarmGuard {
-    destination: std::path::PathBuf,
-    token: u64,
-    armed: bool,
-}
-
-impl Drop for PendingWarmGuard {
-    fn drop(&mut self) {
-        if self.armed {
-            crate::worktree::finish_warm(
-                &self.destination,
-                self.token,
-                serde_json::json!({"status": "failed", "reason": "creation request cancelled before warming started"}),
-            );
-        }
-    }
-}
-
-pub(crate) async fn run_setup_then_warm(
-    script: Option<String>,
-    source: std::path::PathBuf,
-    destination: std::path::PathBuf,
-    token: u64,
-    warm: impl FnOnce(&std::path::Path, &std::path::Path) -> crate::cow::WarmingReport + Send + 'static,
-) -> (
-    Option<serde_json::Value>,
-    Option<serde_json::Value>,
-    tokio::task::JoinHandle<()>,
-) {
-    let mut pending_guard = PendingWarmGuard {
-        destination: destination.clone(),
-        token,
-        armed: true,
-    };
-    let mut setup_result = None;
-    let mut setup_error = None;
-    if let Some(script) = script {
-        let cwd = destination.to_string_lossy().into_owned();
-        match tokio::task::spawn_blocking(move || crate::worktree::run_setup_script(script, cwd))
-            .await
-        {
-            Ok(Ok(result)) => setup_result = Some(result),
-            Ok(Err(error)) => setup_error = Some(serde_json::json!(error)),
-            Err(error) => setup_error = Some(serde_json::json!(format!("task panic: {error}"))),
-        }
-    }
-    let task = crate::worktree::spawn_background_warm(source, destination, token, warm);
-    pending_guard.armed = false;
-    (setup_result, setup_error, task)
-}
-
 pub(crate) struct CreatedWorktree {
     pub worktree: crate::state::WorktreeInfo,
     pub path: String,
@@ -72,8 +21,6 @@ pub(crate) struct CreatedWorktree {
     pub branch: String,
     pub base_commit: String,
     pub creator_session: Option<String>,
-    pub setup_script: Option<serde_json::Value>,
-    pub setup_script_error: Option<serde_json::Value>,
 }
 
 pub(crate) struct CreateWorktreeOptions {
@@ -90,6 +37,32 @@ pub(crate) async fn create_worktree_shared(
     state: &Arc<AppState>,
     options: CreateWorktreeOptions,
 ) -> Result<CreatedWorktree, WorkspaceError> {
+    create_worktree_shared_with_setup(state, options, SetupChainMode::Background)
+        .await
+        .map(|(created, _)| created)
+}
+
+/// Whether [`create_worktree_shared_with_setup`] returns as soon as the
+/// workspace exists (interactive callers: the Setup Script outcome arrives as
+/// the `worktree-setup-script-completed` event) or only after the whole
+/// warm -> file sync -> Setup Script chain has finished.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum SetupChainMode {
+    Background,
+    /// Unattended daemon workflows/automations: an agent must never start in
+    /// a half-set-up worktree, so the caller waits for the chain and gets the
+    /// Setup Script's failure back (user decision, 2026-10-17).
+    Wait,
+}
+
+/// [`create_worktree_shared`] plus the Setup Script failure, which is only
+/// ever `Some` in [`SetupChainMode::Wait`] (in `Background` the chain is still
+/// running when this returns).
+pub(crate) async fn create_worktree_shared_with_setup(
+    state: &Arc<AppState>,
+    options: CreateWorktreeOptions,
+    setup_mode: SetupChainMode,
+) -> Result<(CreatedWorktree, Option<String>), WorkspaceError> {
     let CreateWorktreeOptions {
         base_repo,
         branch_name,
@@ -155,17 +128,11 @@ pub(crate) async fn create_worktree_shared(
             let branch_name = workspace.branch.clone();
             let workspace_id = workspace.workspace_id.clone();
             let warm_token = crate::worktree::begin_warm(&workspace.path);
-            let mut pending_guard = PendingWarmGuard {
-                destination: workspace.path.clone(),
-                token: warm_token,
-                armed: true,
-            };
-            // Built before the setup script runs: the payload describes what the
-            // workspace ARRIVED with, and a script that installs something does
-            // not change what was already warm.
+            // Built before the chain runs: the payload describes what the
+            // workspace ARRIVED with (warm still pending), and a script that
+            // installs something does not change what was already warm.
             let mut instructions = workspace.instruction_payload_pending();
             instructions["worktree_rename"] = serde_json::json!(recycled);
-            let reused = recycled.is_some();
             state.notify_worktree_created(crate::state::WorktreeCreatedPayload {
                 creator_session,
                 spawn_session,
@@ -175,41 +142,30 @@ pub(crate) async fn create_worktree_shared(
                 worktree_path: wt_path.clone(),
                 kind: workspace.kind,
             });
-            let warm_source = std::path::PathBuf::from(&base_repo);
-            let warm_destination = workspace.path.clone();
-            let repo_for_script = base_repo.clone();
-            let script = tokio::task::spawn_blocking(move || {
-                crate::config::resolve_effective_setup_script(&repo_for_script)
-            })
-            .await
-            .ok()
-            .flatten();
-            pending_guard.armed = false;
-            let (setup_script, setup_script_error, _warm_task) = run_setup_then_warm(
-                script,
-                warm_source,
-                warm_destination,
-                warm_token,
-                move |source, destination| {
-                    if reused {
-                        crate::cow::WarmingReport::default()
-                    } else {
-                        crate::cow::warm_worktree(source, destination)
-                    }
+            // CoW warm -> file sync -> Setup Script, in the background. The
+            // chain awaits the warm before the sync touches the destination,
+            // and keeps warm_artifacts.status `pending` until the script is
+            // done; this returns before any of it finishes, so it carries no
+            // setup_script/setup_script_error (the outcome arrives as the
+            // dual-emitted worktree-setup-script-completed event). A recycled
+            // checkout (#1705) keeps the files it was created with, like the
+            // desktop path in worktree.rs: no warm, no file sync.
+            let chain = crate::worktree::spawn_worktree_setup_chain(
+                state,
+                base_repo.clone(),
+                branch_name.clone(),
+                workspace.path.clone(),
+                Some(warm_token),
+                recycled.is_some(),
+            );
+            let setup_failure = match setup_mode {
+                SetupChainMode::Background => None,
+                SetupChainMode::Wait => match chain.await {
+                    Ok(failure) => failure,
+                    Err(e) => Some(format!("Setup Script chain panicked: {e}")),
                 },
-            )
-            .await;
-            // A recycled checkout (#1705) keeps the files it was created with,
-            // like the desktop path in worktree.rs; only a fresh worktree is synced.
-            if !reused {
-                crate::worktree::spawn_worktree_file_sync(
-                    state,
-                    &base_repo,
-                    &branch_name,
-                    &workspace.path,
-                );
-            }
-            Ok(CreatedWorktree {
+            };
+            let created = CreatedWorktree {
                 worktree: crate::state::WorktreeInfo {
                     name: workspace
                         .path
@@ -226,9 +182,8 @@ pub(crate) async fn create_worktree_shared(
                 branch: branch_name,
                 base_commit,
                 creator_session: creator_peer,
-                setup_script,
-                setup_script_error,
-            })
+            };
+            Ok((created, setup_failure))
         }
         Err(e) => Err(WorkspaceError {
             invalid_path: false,
@@ -248,7 +203,11 @@ pub(crate) async fn create_daemon_worktree(
     branch: &str,
     base_ref: Option<&str>,
 ) -> Result<DaemonWorkspace, String> {
-    create_worktree_shared(
+    // Unattended: wait for the warm -> file sync -> Setup Script chain and fail
+    // on a Setup Script failure, so a workflow/automation agent never starts in
+    // a half-set-up worktree (interactive creation leaves the chain in the
+    // background instead).
+    create_worktree_shared_with_setup(
         state,
         CreateWorktreeOptions {
             base_repo: project.into(),
@@ -259,12 +218,13 @@ pub(crate) async fn create_daemon_worktree(
             creator_peer: None,
             create_branch: true,
         },
+        SetupChainMode::Wait,
     )
     .await
     .map_err(|error| serde_json::json!({"error":error.message}).to_string())
-    .and_then(|created| {
-        if let Some(error) = created.setup_script_error {
-            return Err(error.to_string());
+    .and_then(|(created, setup_failure)| {
+        if let Some(error) = setup_failure {
+            return Err(error);
         }
         Ok(DaemonWorkspace {
             path: created.path,

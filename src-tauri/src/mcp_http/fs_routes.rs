@@ -271,11 +271,26 @@ fn is_within_repo_roots(path: &std::path::Path, roots: &[String]) -> bool {
 /// Only the absolute-path write, copy, move and transfer routes use this gate; the
 /// absolute-path reads check path syntax alone (`validate_repo_path`).
 fn deny_unless_in_roots(path: &str, roots: &[String]) -> Option<Response> {
+    deny_unless_in_roots_with(path, roots, access_denied)
+}
+
+/// Same two-layer gate as `deny_unless_in_roots`, but for the two READ routes,
+/// whose 403 additionally mentions `additional_readable_dirs` — the write/copy/
+/// move/transfer routes keep the plain wording since that list never widens them.
+fn deny_unless_readable(path: &str, roots: &[String]) -> Option<Response> {
+    deny_unless_in_roots_with(path, roots, access_denied_readable)
+}
+
+fn deny_unless_in_roots_with(
+    path: &str,
+    roots: &[String],
+    denied: fn() -> Response,
+) -> Option<Response> {
     if validate_path_string(path).is_err() {
-        return Some(access_denied());
+        return Some(denied());
     }
     if !is_within_repo_roots(std::path::Path::new(path), roots) {
-        return Some(access_denied());
+        return Some(denied());
     }
     None
 }
@@ -514,11 +529,25 @@ pub(super) async fn upload_copy_http(
 }
 
 /// 403 response for an absolute path that escapes every registered repo root.
+/// Used by the write/copy/move/transfer routes, which never consult
+/// `additional_readable_dirs` — the wording must not imply they do.
 fn access_denied() -> Response {
     (
         StatusCode::FORBIDDEN,
         Json(serde_json::json!({
             "error": "Access denied: path must be within a registered repository"
+        })),
+    )
+        .into_response()
+}
+
+/// 403 response for the two READ routes, which also accept
+/// `additional_readable_dirs` — see `deny_unless_readable`.
+fn access_denied_readable() -> Response {
+    (
+        StatusCode::FORBIDDEN,
+        Json(serde_json::json!({
+            "error": "Access denied: path must be within a registered repository or an allowed directory"
         })),
     )
         .into_response()
@@ -671,6 +700,36 @@ mod tests {
                 .or_else(|| deny_unless_in_roots(good, &roots))
                 .is_some()
         );
+    }
+
+    #[test]
+    fn gate_allows_a_path_under_an_additional_root() {
+        let roots = vec!["/Users/dev/notes".to_string()];
+        assert!(deny_unless_in_roots("/Users/dev/notes/plan.md", &roots).is_none());
+    }
+
+    /// Proves reuse of `is_within_repo_roots`'s prefix-trick guard, not an ad hoc
+    /// string comparison, for the additional-roots list too.
+    #[test]
+    fn additional_roots_inherit_the_prefix_trick_guard() {
+        let roots = vec!["/x/plans".to_string()];
+        assert!(deny_unless_in_roots("/x/plansX/f.md", &roots).is_some());
+    }
+
+    #[test]
+    fn additional_roots_inherit_the_traversal_guard() {
+        let roots = vec!["/x/plans".to_string()];
+        assert!(deny_unless_in_roots("/x/plans/../../etc/passwd", &roots).is_some());
+    }
+
+    /// Pre-existing gap in the base gate: a root with a trailing slash must still
+    /// match a path under it, and must not accidentally widen to a sibling
+    /// directory whose name happens to share the same prefix.
+    #[test]
+    fn gate_allows_a_path_under_a_root_with_a_trailing_slash() {
+        let roots = vec!["/x/project-a/".to_string()];
+        assert!(deny_unless_in_roots("/x/project-a/src/main.rs", &roots).is_none());
+        assert!(deny_unless_in_roots("/x/project-abc/f.txt", &roots).is_some());
     }
 }
 

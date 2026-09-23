@@ -125,6 +125,7 @@ interface RustAppConfig {
 	attachment_max_bytes?: number;
 	standby_timeout_minutes?: number;
 	custom_launchers?: CustomLauncher[];
+	additional_readable_dirs?: string[];
 	inline_blame_enabled?: boolean;
 	github_use_gh_cli?: boolean;
 	/** The one binary the host may launch for ACP. Empty means ACP is unconfigured. */
@@ -397,6 +398,7 @@ interface SettingsStoreState {
 	attachmentMaxBytes: number;
 	webviewUnloadMinutes: number;
 	customLaunchers: CustomLauncher[];
+	additionalReadableDirs: string[];
 	inlineBlameEnabled: boolean;
 	/** Use the gh CLI login as a GitHub token source, after env tokens and before OAuth. */
 	githubUseGhCli: boolean;
@@ -486,6 +488,7 @@ function createSettingsStore() {
 		attachmentMaxBytes: settingStoreDefaults["app.attachment_max_bytes"],
 		webviewUnloadMinutes: settingStoreDefaults["app.background.webview_unload_minutes"],
 		customLaunchers: [],
+		additionalReadableDirs: ["~/.claude/plans"],
 		inlineBlameEnabled: true,
 		githubUseGhCli: true,
 		egoExecutable: "",
@@ -586,6 +589,7 @@ function createSettingsStore() {
 		values.webviewUnloadMinutes =
 			config.background?.webview_unload_minutes ?? settingStoreDefaults["app.background.webview_unload_minutes"];
 		values.customLaunchers = config.custom_launchers ?? [];
+		values.additionalReadableDirs = config.additional_readable_dirs ?? ["~/.claude/plans"];
 		values.inlineBlameEnabled = config.inline_blame_enabled ?? true;
 		values.githubUseGhCli = config.github_use_gh_cli ?? true;
 		values.egoExecutable = config.ego_executable ?? "";
@@ -672,6 +676,7 @@ function createSettingsStore() {
 			attachment_max_bytes: values.attachmentMaxBytes,
 			standby_timeout_minutes: values.standbyTimeoutMinutes,
 			custom_launchers: [...values.customLaunchers],
+			additional_readable_dirs: [...values.additionalReadableDirs],
 			inline_blame_enabled: values.inlineBlameEnabled,
 			github_use_gh_cli: values.githubUseGhCli,
 			ego_executable: values.egoExecutable,
@@ -1090,6 +1095,12 @@ function createSettingsStore() {
 			// Keyed by id so an edited row keeps its identity: a plain replace rebuilds the
 			// row's inputs on every keystroke and drops their focus.
 			setState("customLaunchers", reconcile(launchers, { key: "id" }));
+			save();
+		},
+
+		/** Replace the full list of additional HTTP-readable directories (add/remove go through here) */
+		setAdditionalReadableDirs(dirs: string[]): void {
+			setState("additionalReadableDirs", dirs);
 			save();
 		},
 
