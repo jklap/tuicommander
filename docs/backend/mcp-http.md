@@ -882,7 +882,7 @@ The MCP call audit records one `batch` operation per request, not one row per el
 
 ### Lazy Tool Discovery (`collapse_tools`)
 
-When `collapse_tools: true` in `config.json` (or via Settings > MCP > TUIC Tools > "Collapse tools"), the server replaces the full tool list in `tools/list` with three meta-tools (the Speakeasy pattern) plus the compact `progress` tool when enabled and `batch` (see above):
+When `collapse_tools: true` in `config.json` (or via Settings > MCP > TUIC MCP Server > "Collapse tools"), the server replaces the full tool list in `tools/list` with three meta-tools (the Speakeasy pattern) plus the compact `progress` tool when enabled and `batch` (see above):
 
 | Meta-tool | Purpose |
 |-----------|---------|

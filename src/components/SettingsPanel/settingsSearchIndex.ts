@@ -1085,7 +1085,7 @@ export const SETTINGS_SEARCH_INDEX: SettingsSearchEntry[] = [
 	{ tab: "github", section: "Additional GitHub Accounts", label: "Add Enterprise account" },
 	{ tab: "mcp", section: "MCP" },
 	{ tab: "mcp", section: "Server connections" },
-	{ tab: "mcp", section: "TUIC Tools" },
+	{ tab: "mcp", section: "TUIC MCP Server" },
 	{ tab: "mcp", section: "Call audit", sectionKey: "mcpAudit.title" },
 	{ tab: "mcp", section: "Usage", sectionKey: "mcpUsage.title" },
 	{ tab: "mcp", section: "Upstream MCP Servers" },
@@ -1093,12 +1093,12 @@ export const SETTINGS_SEARCH_INDEX: SettingsSearchEntry[] = [
 	{ tab: "mcp", section: "Server connections", label: "MCP Connection", labelKey: "services.label.mcpConnection" },
 	{
 		tab: "mcp",
-		section: "TUIC Tools",
+		section: "TUIC MCP Server",
 		label: "Collapse tools — Speakeasy MCP (reduces AI context ~98%)",
 		expert: true,
 		configKey: "app.collapse_tools",
 	},
-	{ tab: "mcp", section: "TUIC Tools", label: "Capabilities" },
+	{ tab: "mcp", section: "TUIC MCP Server", label: "Capabilities" },
 	{
 		tab: "mcp",
 		section: "Call audit",
