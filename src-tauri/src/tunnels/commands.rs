@@ -1493,3 +1493,595 @@ mod tunnel_status_shape_tests {
         assert!(rows[0]["timestamp"].is_string(), "{rows}");
     }
 }
+
+// ── Tests ───────────────────────────────────────────────────
+//
+// Route-level HTTP tests using the `build_router(...).oneshot(request)`
+// pattern established in `mcp_http/mod.rs` / `mcp_http/config_routes.rs`.
+// None of these handlers call `require_local_or_auth` (unlike most of
+// `config_routes.rs`), so requests don't need a `ConnectInfo` extension.
+#[cfg(test)]
+mod http_route_tests {
+    use super::*;
+    use crate::state::tests_support::make_test_app_state;
+    use crate::tunnels::audit::EventKind;
+    use crate::tunnels::profile::TunnelProfile;
+    use crate::tunnels::storage::ProfileStore;
+    use axum::body::Body;
+    use axum::http::{Request, StatusCode};
+    use tower::ServiceExt;
+
+    fn test_state() -> Arc<AppState> {
+        Arc::new(make_test_app_state())
+    }
+
+    fn app(state: Arc<AppState>) -> axum::Router {
+        crate::mcp_http::build_router(state, false, true)
+    }
+
+    async fn body_json(resp: Response) -> serde_json::Value {
+        let bytes = axum::body::to_bytes(resp.into_body(), usize::MAX)
+            .await
+            .expect("read body");
+        serde_json::from_slice(&bytes).unwrap_or_else(|e| {
+            panic!(
+                "response body was not JSON: {e}, raw: {}",
+                String::from_utf8_lossy(&bytes)
+            )
+        })
+    }
+
+    fn get(path: &str) -> Request<Body> {
+        Request::get(path).body(Body::empty()).unwrap()
+    }
+
+    fn post_json(path: &str, body: &serde_json::Value) -> Request<Body> {
+        Request::post(path)
+            .header("content-type", "application/json")
+            .body(Body::from(body.to_string()))
+            .unwrap()
+    }
+
+    fn delete(path: &str) -> Request<Body> {
+        Request::delete(path).body(Body::empty()).unwrap()
+    }
+
+    fn valid_profile_json() -> serde_json::Value {
+        serde_json::to_value(TunnelProfile::new("my-tunnel", "example.com", "alice")).unwrap()
+    }
+
+    // ── list/save/delete profiles ───────────────────────────
+
+    #[tokio::test]
+    async fn list_tunnel_profiles_returns_empty_when_none_saved() {
+        let resp = app(test_state())
+            .oneshot(get("/tunnels/profiles"))
+            .await
+            .unwrap();
+        assert_eq!(resp.status(), StatusCode::OK);
+        let json = body_json(resp).await;
+        assert_eq!(json, serde_json::json!([]));
+    }
+
+    #[tokio::test]
+    async fn list_tunnel_profiles_returns_profiles_saved_directly_to_disk() {
+        let state = test_state();
+        let profile = TunnelProfile::new("staging", "host.example.com", "alice");
+        ProfileStore::save(&state.data_dir, &profile).unwrap();
+
+        let resp = app(state).oneshot(get("/tunnels/profiles")).await.unwrap();
+        assert_eq!(resp.status(), StatusCode::OK);
+        let json = body_json(resp).await;
+        let arr = json.as_array().unwrap();
+        assert_eq!(arr.len(), 1);
+        assert_eq!(arr[0]["name"], "staging");
+    }
+
+    #[tokio::test]
+    async fn save_tunnel_profile_persists_a_valid_profile() {
+        let state = test_state();
+        let profile = valid_profile_json();
+        let expected_id = profile["id"].as_str().unwrap().to_string();
+
+        let resp = app(state.clone())
+            .oneshot(post_json("/tunnels/profiles", &profile))
+            .await
+            .unwrap();
+        assert_eq!(resp.status(), StatusCode::OK);
+        let json = body_json(resp).await;
+        assert_eq!(json["id"], expected_id);
+
+        let saved = ProfileStore::load_all(&state.data_dir, None).unwrap();
+        assert_eq!(saved.len(), 1);
+        assert_eq!(saved[0].id, expected_id);
+    }
+
+    #[tokio::test]
+    async fn save_tunnel_profile_rejects_invalid_profile_with_400() {
+        let mut profile = valid_profile_json();
+        profile["host"] = serde_json::Value::String(String::new());
+
+        let resp = app(test_state())
+            .oneshot(post_json("/tunnels/profiles", &profile))
+            .await
+            .unwrap();
+        assert_eq!(resp.status(), StatusCode::BAD_REQUEST);
+        let json = body_json(resp).await;
+        assert!(
+            json["error"].as_str().unwrap().contains("host"),
+            "expected a host-related error, got: {json}"
+        );
+    }
+
+    // --- IPC/HTTP parity (was a pinned bug, see plan Phase 1): `save_tunnel_profile` ---
+    //
+    // The HTTP route once deserialized `Json<TunnelProfile>` directly and
+    // rejected an empty `id` as "not a valid UUID" while IPC minted one. Main
+    // fixed the parity (review #140, `http_save_generates_an_id_for_a_new_profile`);
+    // per this test's own instruction it now asserts the unified behavior.
+    #[tokio::test]
+    async fn http_save_generates_an_id_for_an_empty_id() {
+        let mut profile = valid_profile_json();
+        profile["id"] = serde_json::Value::String(String::new());
+
+        let resp = app(test_state())
+            .oneshot(post_json("/tunnels/profiles", &profile))
+            .await
+            .unwrap();
+
+        assert_eq!(resp.status(), StatusCode::OK);
+        let json = body_json(resp).await;
+        assert!(
+            json["id"].as_str().is_some_and(|id| !id.is_empty()),
+            "expected a generated id, got: {json}"
+        );
+    }
+
+    // The IPC-side counterpart (`tauri_commands::save_tunnel_profile` mints a
+    // fresh UUID for an empty `id` instead of rejecting it, verified by
+    // reading its source directly — the `if profile.get("id")...is_empty()`
+    // block right before it deserializes into `TunnelProfile`) cannot be
+    // pinned by an actual call here: that function takes
+    // `tauri::State<'_, Arc<AppState>>`, and `tauri::State`'s only field is
+    // private with no public constructor outside a running Tauri app (see
+    // `pty.rs`'s `get_session_foreground_process_impl` doc comment, which
+    // documents this exact gap for a different command, and this crate's
+    // existing `#[tauri::command]` fns that split into a plain-`&AppState`
+    // `_impl` twin specifically to work around it). Extracting a testable
+    // `_impl` twin here is itself a production-code change, out of scope for
+    // this test-only pass — left for whoever does the Phase 1 fix.
+
+    #[tokio::test]
+    async fn delete_tunnel_profile_returns_ok_true_when_deleted() {
+        let state = test_state();
+        let profile = TunnelProfile::new("to-delete", "host.example.com", "alice");
+        ProfileStore::save(&state.data_dir, &profile).unwrap();
+
+        let resp = app(state.clone())
+            .oneshot(delete(&format!("/tunnels/profiles/{}", profile.id)))
+            .await
+            .unwrap();
+        assert_eq!(resp.status(), StatusCode::OK);
+        let json = body_json(resp).await;
+        assert_eq!(json["deleted"], true);
+
+        let remaining = ProfileStore::load_all(&state.data_dir, None).unwrap();
+        assert!(remaining.is_empty());
+    }
+
+    // --- IPC/HTTP parity bug (see plan Phase 1): `delete_tunnel_profile` ---
+    //
+    // The HTTP route answers 404 for a missing profile; the Tauri command
+    // (verified by reading its source: `ProfileStore::delete(...).map_err(...)`
+    // returns `Ok(false)` straight through) returns `Ok(false)` for the exact
+    // same case instead. Do not "fix" the test below when Phase 1 makes the
+    // two sides agree; update it to assert the new, unified behavior instead.
+    #[tokio::test]
+    async fn known_bug_http_delete_returns_404_for_a_missing_profile() {
+        let resp = app(test_state())
+            .oneshot(delete("/tunnels/profiles/does-not-exist"))
+            .await
+            .unwrap();
+        // KNOWN BUG, see plan Phase 1: the IPC command returns `Ok(false)`
+        // for this exact case instead of an error/404.
+        assert_eq!(resp.status(), StatusCode::NOT_FOUND);
+    }
+
+    // Same infrastructure gap as `save_tunnel_profile` above: the IPC-side
+    // counterpart (`tauri_commands::delete_tunnel_profile` returning
+    // `Ok(false)` for a missing profile instead of an error) cannot be pinned
+    // by a direct call here — see the comment above
+    // `http_save_generates_an_id_for_an_empty_id`.
+
+    // ── tunnel lifecycle ────────────────────────────────────
+
+    #[tokio::test]
+    async fn start_tunnel_returns_404_for_a_missing_profile() {
+        let resp = app(test_state())
+            .oneshot(
+                Request::post("/tunnels/start/does-not-exist")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(resp.status(), StatusCode::NOT_FOUND);
+    }
+
+    #[tokio::test]
+    async fn stop_tunnel_returns_404_for_an_unknown_tunnel() {
+        let resp = app(test_state())
+            .oneshot(
+                Request::post("/tunnels/stop/does-not-exist")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(resp.status(), StatusCode::NOT_FOUND);
+    }
+
+    // ── status queries ──────────────────────────────────────
+
+    #[tokio::test]
+    async fn list_active_tunnels_returns_empty_list_when_none_running() {
+        let resp = app(test_state())
+            .oneshot(get("/tunnels/active"))
+            .await
+            .unwrap();
+        assert_eq!(resp.status(), StatusCode::OK);
+        assert_eq!(body_json(resp).await, serde_json::json!([]));
+    }
+
+    #[tokio::test]
+    async fn get_tunnel_status_returns_404_for_an_unknown_tunnel() {
+        let resp = app(test_state())
+            .oneshot(get("/tunnels/status/does-not-exist"))
+            .await
+            .unwrap();
+        assert_eq!(resp.status(), StatusCode::NOT_FOUND);
+    }
+
+    // ── audit log ───────────────────────────────────────────
+
+    #[tokio::test]
+    async fn get_tunnel_audit_returns_empty_list_for_an_unknown_tunnel() {
+        let resp = app(test_state())
+            .oneshot(get("/tunnels/audit/never-existed"))
+            .await
+            .unwrap();
+        assert_eq!(resp.status(), StatusCode::OK);
+        assert_eq!(body_json(resp).await, serde_json::json!([]));
+    }
+
+    #[tokio::test]
+    async fn get_tunnel_audit_default_limit_is_20() {
+        let state = test_state();
+        for i in 0..25_i64 {
+            state
+                .tunnel_audit
+                .lock()
+                .insert("t1", EventKind::Retry, serde_json::json!({"seq": i}))
+                .unwrap();
+        }
+
+        let resp = app(state).oneshot(get("/tunnels/audit/t1")).await.unwrap();
+        assert_eq!(resp.status(), StatusCode::OK);
+        let json = body_json(resp).await;
+        let arr = json.as_array().unwrap();
+        assert_eq!(arr.len(), 20, "default limit must be 20, got {}", arr.len());
+    }
+
+    #[tokio::test]
+    async fn get_tunnel_audit_respects_the_limit_query_param() {
+        let state = test_state();
+        for i in 0..5_i64 {
+            state
+                .tunnel_audit
+                .lock()
+                .insert("t2", EventKind::Retry, serde_json::json!({"seq": i}))
+                .unwrap();
+        }
+
+        let resp = app(state)
+            .oneshot(get("/tunnels/audit/t2?limit=2"))
+            .await
+            .unwrap();
+        assert_eq!(resp.status(), StatusCode::OK);
+        let json = body_json(resp).await;
+        let arr = json.as_array().unwrap();
+        assert_eq!(arr.len(), 2);
+    }
+
+    // ── SSH config hosts / agent keys ───────────────────────
+
+    #[tokio::test]
+    async fn list_ssh_config_hosts_returns_a_json_array() {
+        // Environment-dependent (reads the real `~/.ssh/config`, if any), so
+        // this only pins the contract: always 200, always a JSON array.
+        let resp = app(test_state())
+            .oneshot(get("/tunnels/ssh-hosts"))
+            .await
+            .unwrap();
+        assert_eq!(resp.status(), StatusCode::OK);
+        let json = body_json(resp).await;
+        assert!(json.is_array(), "expected a JSON array, got: {json}");
+    }
+
+    #[tokio::test]
+    async fn list_agent_keys_runs_its_handler_and_returns_json() {
+        // Environment-dependent (shells out to the real `ssh-add -l`), so this
+        // only pins that the route runs the real handler rather than a stub:
+        // either a 200 with main's IPC-shaped `{keys: [...], agent_type}` object,
+        // or a 500 whose error mentions ssh-add.
+        let resp = app(test_state())
+            .oneshot(get("/tunnels/agent-keys"))
+            .await
+            .unwrap();
+        let status = resp.status();
+        let json = body_json(resp).await;
+        if status == StatusCode::OK {
+            assert!(
+                json["keys"].is_array() && json["agent_type"].is_string(),
+                "expected the SshAgentInfo shape, got: {json}"
+            );
+        } else {
+            assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR);
+            assert!(
+                json["error"].as_str().unwrap_or("").contains("ssh-add"),
+                "expected an ssh-add-related error, got: {json}"
+            );
+        }
+    }
+}
+
+// ── Helper tests (moved from tauri_commands.rs: main moved these helpers here) ──
+//
+// The tunnel `#[tauri::command]` fns in tauri_commands.rs take `tauri::State<'_, Arc<AppState>>`
+// directly with no plain-`&AppState` `_impl` twin to call instead (unlike
+// e.g. `pty.rs`'s `get_session_foreground_process`/`list_active_sessions`).
+// `tauri::State<'r, T>` wraps a private `&'r T` with no public constructor
+// outside a running Tauri app (confirmed by reading `tauri::state::State`'s
+// definition — a tuple struct with a private field, only ever built by
+// `StateManager::get`), and no test anywhere in this codebase constructs one
+// (see `pty.rs`'s doc comment on `list_active_sessions_impl`, which
+// documents this exact gap for a different command). Extracting a testable
+// `_impl` twin is a production-code change, out of scope for this test-only
+// pass — so these tests cover the free functions that ARE directly callable
+// (`status_to_frontend`, `extract_audit_message`, `detect_agent_type`), which
+// is as close to full command coverage as this pass can safely get. The
+// three IPC-side halves of the known parity bugs (see plan Phase 1) are
+// documented in `commands.rs`'s test module instead, next to their HTTP-side
+// pinning tests, citing the exact source lines that diverge.
+#[cfg(test)]
+mod helper_tests {
+    use super::*;
+    use crate::tunnels::supervisor::TunnelStatus;
+
+    // ── status_to_frontend ──────────────────────────────────
+
+    #[test]
+    fn status_to_frontend_starting() {
+        assert_eq!(
+            status_to_frontend(&TunnelStatus::Starting),
+            serde_json::json!({"type": "starting"})
+        );
+    }
+
+    #[test]
+    fn status_to_frontend_connected() {
+        assert_eq!(
+            status_to_frontend(&TunnelStatus::Connected),
+            serde_json::json!({"type": "connected"})
+        );
+    }
+
+    #[test]
+    fn status_to_frontend_reconnecting_carries_attempt_and_reason() {
+        let status = TunnelStatus::Reconnecting {
+            attempt: 3,
+            reason: "ConnectionRefused".to_string(),
+        };
+        assert_eq!(
+            status_to_frontend(&status),
+            serde_json::json!({"type": "reconnecting", "attempt": 3, "reason": "ConnectionRefused"})
+        );
+    }
+
+    #[test]
+    fn status_to_frontend_stopped_carries_reason() {
+        let status = TunnelStatus::Stopped {
+            reason: "max retries exceeded".to_string(),
+        };
+        assert_eq!(
+            status_to_frontend(&status),
+            serde_json::json!({"type": "stopped", "reason": "max retries exceeded"})
+        );
+    }
+
+    #[test]
+    fn status_to_frontend_error_carries_message() {
+        let status = TunnelStatus::Error {
+            message: "boom".to_string(),
+        };
+        assert_eq!(
+            status_to_frontend(&status),
+            serde_json::json!({"type": "error", "message": "boom"})
+        );
+    }
+
+    // ── extract_audit_message ───────────────────────────────
+
+    #[test]
+    fn extract_audit_message_prefers_a_structured_message_field() {
+        let detail = serde_json::json!({"message": "explicit message"});
+        assert_eq!(
+            extract_audit_message(&detail),
+            Some("explicit message".to_string())
+        );
+    }
+
+    #[test]
+    fn extract_audit_message_falls_back_to_a_structured_reason_field() {
+        let detail = serde_json::json!({"reason": "explicit reason"});
+        assert_eq!(
+            extract_audit_message(&detail),
+            Some("explicit reason".to_string())
+        );
+    }
+
+    #[test]
+    fn extract_audit_message_message_field_wins_over_reason_field() {
+        let detail = serde_json::json!({"message": "m", "reason": "r"});
+        assert_eq!(extract_audit_message(&detail), Some("m".to_string()));
+    }
+
+    #[test]
+    fn extract_audit_message_parses_message_out_of_a_debug_repr_status() {
+        // The status callback stores the Debug repr of an Error/Stopped status
+        // under a "status" key, e.g. {"status": "Error { message: \"...\" }"}.
+        let detail = serde_json::json!({
+            "status": "Error { message: \"connection refused\" }"
+        });
+        assert_eq!(
+            extract_audit_message(&detail),
+            Some("connection refused".to_string())
+        );
+    }
+
+    #[test]
+    fn extract_audit_message_parses_reason_out_of_a_debug_repr_status() {
+        let detail = serde_json::json!({
+            "status": "Stopped { reason: \"AuthFailed\" }"
+        });
+        assert_eq!(
+            extract_audit_message(&detail),
+            Some("AuthFailed".to_string())
+        );
+    }
+
+    #[test]
+    fn extract_audit_message_falls_back_to_the_raw_status_string() {
+        // A status Debug repr with neither "message: " nor "reason: " inside
+        // it (e.g. a unit variant) is returned as-is.
+        let detail = serde_json::json!({"status": "Connected"});
+        assert_eq!(
+            extract_audit_message(&detail),
+            Some("Connected".to_string())
+        );
+    }
+
+    #[test]
+    fn extract_audit_message_stringifies_an_unrecognized_nonempty_detail() {
+        let detail = serde_json::json!({"other": 1});
+        assert_eq!(extract_audit_message(&detail), Some(detail.to_string()));
+    }
+
+    #[test]
+    fn extract_audit_message_returns_none_for_null() {
+        assert_eq!(extract_audit_message(&serde_json::Value::Null), None);
+    }
+
+    #[test]
+    fn extract_audit_message_returns_none_for_an_empty_object() {
+        assert_eq!(extract_audit_message(&serde_json::json!({})), None);
+    }
+
+    // ── detect_agent_type ───────────────────────────────────
+    //
+    // `SSH_AUTH_SOCK` is process-global env state — serialize with the same
+    // `#[serial_test::serial]` + `unsafe { std::env::set_var }`/restore
+    // pattern already used for `resolve_github_token`/
+    // `finding_confidence_threshold` in this codebase. Any sock value that
+    // doesn't match one of the `contains(...)` branches (including empty)
+    // falls through to an unconditional, un-mockable filesystem check for a
+    // real 1Password socket file — confirmed present on this machine, which
+    // is why the fallback test below accepts either of its two valid
+    // outputs rather than asserting one specific string.
+    #[test]
+    #[serial_test::serial]
+    fn detect_agent_type_recognizes_1password_socket_path() {
+        let _guard = EnvVarGuard::set("SSH_AUTH_SOCK", "/tmp/com.1password.agent.sock");
+        assert_eq!(detect_agent_type(), "1Password");
+    }
+
+    #[test]
+    #[serial_test::serial]
+    fn detect_agent_type_recognizes_1password_legacy_socket_marker() {
+        let _guard = EnvVarGuard::set("SSH_AUTH_SOCK", "/tmp/2BUA8C4S2C.ssh.sock");
+        assert_eq!(detect_agent_type(), "1Password");
+    }
+
+    #[test]
+    #[serial_test::serial]
+    fn detect_agent_type_recognizes_secretive_socket_path() {
+        let _guard = EnvVarGuard::set("SSH_AUTH_SOCK", "/tmp/secretive.sock");
+        assert_eq!(detect_agent_type(), "Secretive");
+    }
+
+    #[test]
+    #[serial_test::serial]
+    fn detect_agent_type_recognizes_gpg_agent_socket_path() {
+        let _guard = EnvVarGuard::set("SSH_AUTH_SOCK", "/tmp/gpg-agent.ssh");
+        assert_eq!(detect_agent_type(), "GPG Agent");
+    }
+
+    #[test]
+    #[serial_test::serial]
+    fn detect_agent_type_recognizes_gnupg_socket_path() {
+        let _guard = EnvVarGuard::set("SSH_AUTH_SOCK", "/tmp/gnupg/S.gpg-agent.ssh");
+        assert_eq!(detect_agent_type(), "GPG Agent");
+    }
+
+    #[test]
+    #[serial_test::serial]
+    fn detect_agent_type_falls_back_to_generic_ssh_agent_for_an_unrecognized_socket() {
+        // A sock value that doesn't match any of the content checks still
+        // passes through the unconditional "is the real 1Password socket
+        // file present on disk" check below them before reaching the final
+        // is_empty()/non-empty fallback — on a machine where 1Password is
+        // actually installed (confirmed: this one), that check wins and
+        // returns "SSH Agent (1Password available)" instead of "SSH Agent".
+        // Both are the function's real, intended outputs for this branch;
+        // only the on-disk fixture (which this test cannot control without
+        // changing production code) decides which one a given run observes.
+        let _guard = EnvVarGuard::set("SSH_AUTH_SOCK", "/tmp/some-other-agent.sock");
+        let result = detect_agent_type();
+        assert!(
+            result == "SSH Agent" || result == "SSH Agent (1Password available)",
+            "unexpected agent type: {result}"
+        );
+    }
+
+    /// RAII guard that sets an env var and restores its previous value (or
+    /// removes it if it was unset) on drop — mirrors the manual
+    /// set/restore-at-end-of-test pattern used elsewhere in this codebase,
+    /// but panic-safe (an assertion failure mid-test still restores).
+    struct EnvVarGuard {
+        key: &'static str,
+        previous: Option<String>,
+    }
+
+    impl EnvVarGuard {
+        fn set(key: &'static str, value: &str) -> Self {
+            let previous = std::env::var(key).ok();
+            // SAFETY: serialized by `#[serial_test::serial]` on every test
+            // that touches this env var, so no other thread reads/writes it
+            // concurrently.
+            unsafe { std::env::set_var(key, value) };
+            Self { key, previous }
+        }
+    }
+
+    impl Drop for EnvVarGuard {
+        fn drop(&mut self) {
+            // SAFETY: see `set` above.
+            unsafe {
+                match &self.previous {
+                    Some(v) => std::env::set_var(self.key, v),
+                    None => std::env::remove_var(self.key),
+                }
+            }
+        }
+    }
+}
