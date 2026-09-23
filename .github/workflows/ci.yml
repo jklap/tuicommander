@@ -221,8 +221,8 @@ jobs:
         if: ${{ steps.reuse.outputs.restored != 'true' }}
         run: pnpm exec tsc --noEmit
 
-      # Same command as `make check`: import cycles, HOME-relative Gits paths
-      # and hard-coded temp dirs, each with its self-test.
+      # Same command as `make check`: import cycles, HOME-relative Gits paths,
+      # hard-coded temp dirs and literal NUL bytes, each with its self-test.
       - name: Source policy
         if: ${{ steps.reuse.outputs.restored != 'true' }}
         run: pnpm check:source
@@ -254,6 +254,13 @@ jobs:
           overwrite: true
           compression-level: 0
           retention-days: 14
+
+      - name: Plugin tests
+        if: env.REUSE_CANDIDATE_CHECKS != 'true'
+        # Self-test first (it exercises its own fixtures), so a self-test
+        # regression is reported on its own rather than behind a red
+        # `test:plugins` run over the plugins submodule's real tests.
+        run: bash scripts/with-test-tmp.sh pnpm test:plugins:test && bash scripts/with-test-tmp.sh pnpm test:plugins
 
   # The isolated suite took 1134-1141s on hosted Linux, versus 327s locally,
   # and later exceeded 20 minutes while still progressing. Partition the full

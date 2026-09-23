@@ -160,7 +160,7 @@ check: test-shell check-desktop-embedding
 	@echo "Running checks..."
 	@scripts/with-test-tmp.sh $(RTK) pnpm exec tsc --noEmit && echo "  tsc ✓"
 	@scripts/with-test-tmp.sh $(RTK) pnpm exec biome check --max-diagnostics=100 src/ && echo "  biome ✓"
-	@scripts/with-test-tmp.sh $(RTK) pnpm check:source && echo "  source policy (cycles, HOME Gits paths, hard-coded temp dirs, test mock levels) ✓"
+	@scripts/with-test-tmp.sh $(RTK) pnpm check:source && echo "  source policy (cycles, HOME Gits paths, hard-coded temp dirs, test mock levels, NUL bytes) ✓"
 	@scripts/with-test-tmp.sh $(RTK) pnpm check:no-process-exec && scripts/with-test-tmp.sh $(RTK) pnpm check:no-process-exec:test && echo "  no ps/pgrep/pkill exec ✓"
 	@scripts/with-test-tmp.sh bash -c 'caps=$$(sed -n "/const KNOWN_CAPABILITIES/,/];/p" src-tauri/src/plugins.rs | grep -oE "\"[a-z][a-z:_-]+\"" | tr -d "\""); miss=0; for c in $$caps; do for d in src-tauri/src/mcp_http/plugin_docs.rs docs/plugins.md; do grep -qF "$$c" "$$d" || { echo "  ✗ capability $$c missing from $$d"; miss=1; }; done; done; [ $$miss -eq 0 ]' && echo "  plugin-docs-sync ✓"
 	@scripts/with-test-tmp.sh bash scripts/check-make-instance-scope.sh && echo "  make-instance-scope ✓"

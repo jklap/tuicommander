@@ -17,6 +17,10 @@
 #   TUIC_TEST_FAKE_HOME=1  HOME=<root>/home for the command; CARGO_HOME and
 #                          RUSTUP_HOME stay pinned to the real home (the Rust
 #                          test steps of `make check`/`make cov` and CI).
+#   TUIC_TEST_FALLBACK_PARENT, TUIC_TEST_MBX_ROOM  test-only: the parent of the
+#                          short fallback dir (default /tmp) and the mbx path
+#                          budget (default 67), so the shell test can exercise
+#                          the fallback inside its own scratch, never /tmp.
 set -euo pipefail
 
 # An exported GIT_DIR (or friends) selects a repository outright and the ceiling never
@@ -44,12 +48,17 @@ mkdir -p "$test_tmp_base"
 # refuses up front and names the limit, but only if mbx is installed (CI and most
 # machines have none). An inherited TUIC_TEST_TMP_ROOT is the caller's choice.
 tuic_run_dir_len=15
-tuic_mbx_room=67
+tuic_mbx_room="${TUIC_TEST_MBX_ROOM:-67}"
+if [[ ! "$tuic_mbx_room" =~ ^[1-9][0-9]*$ ]]; then
+  echo "with-test-tmp.sh: TUIC_TEST_MBX_ROOM must be a positive integer, got '$tuic_mbx_room'" >&2
+  exit 2
+fi
 # The host temp dir is over the mbx budget (default macOS: /private/var/folders/xx/.../T,
 # 56 bytes): fall back to a short private per-user directory outside $HOME and the
 # checkout, <parent>/tuic-<uid>, mode 0700. Refused when it exists and is a symlink or
 # not ours, and when even it leaves no room. Prints the directory, or fails.
-# TUIC_TEST_FALLBACK_PARENT replaces the parent (the shell test uses it).
+# TUIC_TEST_FALLBACK_PARENT replaces the parent and TUIC_TEST_MBX_ROOM the budget
+# (the shell test uses both so it never touches the real /tmp/tuic-<uid>).
 tuic_short_private_base() {
   local dir
   dir="${TUIC_TEST_FALLBACK_PARENT:-/tmp}/tuic-$(id -u)"
