@@ -90,6 +90,7 @@
 - [Runtime Diagnostics](./backend/diagnostics.md)
 - [Error Classification](./backend/error-classification.md)
 - [Git Operations](./backend/git.md)
+- [Session Diff Review](./backend/session-review.md)
 - [GitHub Integration](./backend/github.md)
 - [Provider Gateway](./backend/provider-gateway.md)
 - [Workflow Trigger Admission](./backend/workflow-trigger-admission.md)
