@@ -606,6 +606,32 @@ a choice prompt, and a joined payload matches neither. The transport uses this
 route when keystrokes arrive while an earlier write is still in flight; a
 solitary keystroke keeps the plain `/write` route.
 
+### Focus a Session's Tab
+
+```
+POST /sessions/:id/focus  -> { "ok": true }
+```
+
+Asks the UI to focus this session's tab — dual-emits `AppEvent::SessionFocusRequested`
+(`session-focus-requested` on `/events` SSE, plus the desktop Tauri event of the same name).
+Did not exist before the StreamDock M18 integration; `404` if the session is gone. Its wire
+name and payload come from `event_wire.rs`'s `event_type_name`/`event_payload`; the frontend
+listener is in `src/hooks/useAppInit.ts`.
+
+### Run a Named UI Action
+
+```
+POST /ui/action
+Content-Type: application/json
+
+{ "name": "jump-waiting-terminal" }  -> { "ok": true }
+```
+
+Runs a frontend-only action (the same ones real keyboard shortcuts dispatch) by its
+`actionRegistry` name. `name` must be in the Rust-side allowlist (`UI_ACTION_ALLOWLIST` in
+`mcp_http/session.rs` — currently `jump-waiting-terminal`, `activity-dashboard`); anything else
+is `403`. Dual-emits `AppEvent::UiActionRequested` (`ui-action-requested` SSE + Tauri event).
+
 ### Queue a Command for the Next Idle Window
 
 ```
@@ -3157,8 +3183,8 @@ placement on restart; an inactive caller does not change the current selection.
 `setup_script_error` (previously the Setup Script ran inline and its
 `{exit_code, stdout, stderr}` result or error string rode on this response).
 The outcome is reported later via the dual-emitted
-`worktree-setup-script-completed` event (`/events` SSE; payload in
-`docs/sync-matrix.md`), or polled via `GET /worktrees/setup-status` below.
+`worktree-setup-script-completed` event (`/events` SSE; payload built by
+`event_wire.rs`'s `event_payload`), or polled via `GET /worktrees/setup-status` below.
 The event is sent exactly once per chain whatever its end, with `outcome`
 `completed` (a script ran; `exitCode`/`error` say how), `not_configured` (no
 script) or `stopped` (removal or abort; `error` says which) — unless a newer
@@ -3173,7 +3199,7 @@ is `true`); a skipped warm ends `done` with a `skipped` reason. While pending,
 `GET /worktrees/paths` reports `phase: "warming"` with `copied`/`total`, then
 `phase: "file_sync_and_setup_script"`. Live progress is also pushed as
 `worktree-warm-started` / `worktree-warm-progress` / `worktree-warm-completed`
-(`/events` SSE; payloads in `docs/sync-matrix.md`) — silent when nothing is
+(`/events` SSE; payloads built by `event_wire.rs`'s `event_payload`) — silent when nothing is
 copied.
 
 ### Poll Worktree Setup Status
@@ -3573,6 +3599,34 @@ The status is a translation of `code`, never a second opinion about it:
 | `invalidInput` | 400 — the model id, root paths or workspace were refused before ego was started |
 | `launchFailed` | 424 — a binary is named and could not be started |
 | `commandFailed`, `unreadableOutput` | 502 — ego ran and failed, or printed something unreadable |
+
+## StreamDock M18 Macropad
+
+Desktop-only — `#[cfg(feature = "desktop")]`, since `tuic_streamdock` is a `desktop`-feature
+optional dependency; these routes don't exist on a `tuic-remote` build. See
+`src-tauri/crates/tuic-streamdock/` and `src-tauri/src/streamdock/`.
+
+### Status
+
+```
+GET /streamdock/status  -> { "enabled": true, "running": true, "device": "StreamDock M18",
+                              "last_error": null, "restarts": 0 }
+```
+
+Current supervisor state. Poll this (the Settings UI does, every 2s) rather than inferring
+state from config — `enabled` can be true while `running` is false (waiting for a device) or
+while `last_error` names why the last attempt failed (e.g. the vendor's Mirabox Creator app
+holding the device exclusively).
+
+### List Connected Devices
+
+```
+GET /streamdock/devices  -> [ { "product_name": "StreamDock M18", "serial_number": "81D0DA783A4C",
+                                 "vendor_id": 21832, "product_id": 4096 } ]
+```
+
+Enumerates currently-connected StreamDock-family devices, independent of whether the
+integration is enabled — listing should work while still deciding whether to turn it on.
 
 ## Tauri-Only Commands (No HTTP Route)
 

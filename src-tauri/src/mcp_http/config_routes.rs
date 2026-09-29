@@ -88,6 +88,19 @@ pub(super) async fn put_config(
                 "remote-access configuration changed over HTTP",
             );
         }
+        // Parity with the IPC `save_config` — see its own comment. `tuic-remote`
+        // (no `desktop` feature) has no `state.streamdock` field at all, since
+        // `tuic_streamdock` is a desktop-only optional dependency.
+        #[cfg(feature = "desktop")]
+        if effects.streamdock_changed {
+            let streamdock_state = state.clone();
+            tokio::spawn(async move {
+                streamdock_state
+                    .streamdock
+                    .apply_config(&streamdock_state)
+                    .await;
+            });
+        }
         Ok::<(), String>(())
     })
     .await;
@@ -113,7 +126,6 @@ pub(super) async fn put_config(
             );
         }
     }
-
     (StatusCode::OK, Json(serde_json::json!({"ok": true})))
 }
 
@@ -373,11 +385,10 @@ pub(super) async fn clear_caches(
 /// `scrollback_store.rs`. `{"session": "<tuic_session>"}` clears one tab;
 /// an empty body (or `session: null`) clears every saved tab.
 pub(super) async fn clear_saved_scrollback_http(
-    ConnectInfo(addr): ConnectInfo<SocketAddr>,
-    auth: Option<Extension<Authenticated>>,
+    caller: CallerAuthority,
     body: Option<Json<serde_json::Value>>,
 ) -> impl IntoResponse {
-    if let Err(resp) = require_local_or_auth(&addr, auth.is_some()) {
+    if let Err(resp) = caller.require_owner() {
         return resp.into_response();
     }
     let session = body
@@ -1273,7 +1284,7 @@ mod tests {
         let dir = tempfile::tempdir().expect("tempdir");
         let _guard = crate::config::set_config_dir_override(dir.path().to_path_buf());
 
-        let resp = clear_saved_scrollback_http(ConnectInfo(lan()), None, None)
+        let resp = clear_saved_scrollback_http(CallerAuthority::from(lan()), None)
             .await
             .into_response();
 
@@ -1288,7 +1299,7 @@ mod tests {
         crate::scrollback_store::save("tuic-a", &[], 80, 1).unwrap();
         crate::scrollback_store::save("tuic-b", &[], 80, 1).unwrap();
 
-        let resp = clear_saved_scrollback_http(ConnectInfo(loopback()), None, None)
+        let resp = clear_saved_scrollback_http(CallerAuthority::from(loopback()), None)
             .await
             .into_response();
 
@@ -1306,8 +1317,7 @@ mod tests {
         crate::scrollback_store::save("tuic-b", &[], 80, 1).unwrap();
 
         let resp = clear_saved_scrollback_http(
-            ConnectInfo(loopback()),
-            None,
+            CallerAuthority::from(loopback()),
             Some(Json(serde_json::json!({"session": "tuic-a"}))),
         )
         .await
@@ -1326,8 +1336,7 @@ mod tests {
         crate::scrollback_store::save("tuic-a", &[], 80, 1).unwrap();
 
         let resp = clear_saved_scrollback_http(
-            ConnectInfo(loopback()),
-            None,
+            CallerAuthority::from(loopback()),
             Some(Json(serde_json::json!({"session": null}))),
         )
         .await
