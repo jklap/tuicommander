@@ -31,7 +31,7 @@ vi.mock("../../stores/terminals", () => ({
 }));
 
 vi.mock("../../stores/repositories", () => ({
-	repositoriesStore: { getActive: () => repositories.active, get: () => undefined },
+	repositoriesStore: { getActive: () => repositories.active, get: () => undefined, state: { repositories: {} } },
 }));
 
 vi.mock("../../stores/github", () => ({
