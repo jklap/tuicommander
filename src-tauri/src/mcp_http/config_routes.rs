@@ -664,6 +664,45 @@ pub(super) async fn put_agent_native_status_signals(
     }
 }
 
+/// `value` is tri-state — `null` (not yet decided, TUIC will ask) /
+/// `true` (wrap) / `false` (leave alone) — see
+/// `AgentSettings::wrap_user_function`'s doc comment.
+pub(super) async fn get_agent_wrap_user_function(Path(agent): Path<String>) -> impl IntoResponse {
+    Json(serde_json::json!({
+        "value": crate::agent_hook_commands::get_agent_wrap_user_function(agent),
+    }))
+}
+
+pub(super) async fn put_agent_wrap_user_function(
+    caller: CallerAuthority,
+    Path(agent): Path<String>,
+    Json(body): Json<serde_json::Value>,
+) -> impl IntoResponse {
+    if let Err(resp) = caller.require_owner() {
+        return resp;
+    }
+    let value: Option<bool> = match serde_json::from_value(
+        body.get("value")
+            .cloned()
+            .unwrap_or(serde_json::Value::Null),
+    ) {
+        Ok(v) => v,
+        Err(_) => {
+            return (
+                StatusCode::BAD_REQUEST,
+                Json(serde_json::json!({"error": "value must be true, false, or null"})),
+            );
+        }
+    };
+    match crate::agent_hook_commands::set_agent_wrap_user_function(agent, value) {
+        Ok(()) => (StatusCode::OK, Json(serde_json::json!({"ok": true}))),
+        Err(e) => (
+            StatusCode::BAD_REQUEST,
+            Json(serde_json::json!({"error": e})),
+        ),
+    }
+}
+
 // --- MCP Status ---
 
 pub(super) async fn get_mcp_status_http(State(state): State<Arc<AppState>>) -> impl IntoResponse {
@@ -957,13 +996,12 @@ pub(super) struct ProvisionPlanQuery {
 /// `GET /config/ssh-daemon/{id}/plan?action=start|set_password` — what an
 /// accepted offer would run, with the digest the execute call must echo.
 pub(super) async fn get_ssh_daemon_plan(
-    ConnectInfo(addr): ConnectInfo<SocketAddr>,
-    auth: Option<Extension<Authenticated>>,
+    caller: CallerAuthority,
     State(state): State<Arc<AppState>>,
     Path(id): Path<String>,
     axum::extract::Query(query): axum::extract::Query<ProvisionPlanQuery>,
 ) -> axum::response::Response {
-    if let Err(resp) = require_local_or_auth(&addr, auth.is_some()) {
+    if let Err(resp) = caller.require_owner() {
         return resp.into_response();
     }
     json_result(crate::ssh_provision::plan_for(&state, &id, query.action))
@@ -977,13 +1015,12 @@ pub(super) struct ProvisionExecuteRequest {
 /// `POST /config/ssh-daemon/{id}/start` — run an accepted Start plan, then
 /// connect. Refused when the stored connection no longer matches the digest.
 pub(super) async fn post_ssh_daemon_start(
-    ConnectInfo(addr): ConnectInfo<SocketAddr>,
-    auth: Option<Extension<Authenticated>>,
+    caller: CallerAuthority,
     State(state): State<Arc<AppState>>,
     Path(id): Path<String>,
     Json(request): Json<ProvisionExecuteRequest>,
 ) -> axum::response::Response {
-    if let Err(resp) = require_local_or_auth(&addr, auth.is_some()) {
+    if let Err(resp) = caller.require_owner() {
         return resp.into_response();
     }
     super::upstream_json_result(
@@ -994,12 +1031,11 @@ pub(super) async fn post_ssh_daemon_start(
 /// `POST /config/ssh-daemon/{id}/stop` — stop the connection's daemon,
 /// PID-file verified. Answers whether a `tuic-remote` was signalled.
 pub(super) async fn post_ssh_daemon_stop(
-    ConnectInfo(addr): ConnectInfo<SocketAddr>,
-    auth: Option<Extension<Authenticated>>,
+    caller: CallerAuthority,
     State(state): State<Arc<AppState>>,
     Path(id): Path<String>,
 ) -> axum::response::Response {
-    if let Err(resp) = require_local_or_auth(&addr, auth.is_some()) {
+    if let Err(resp) = caller.require_owner() {
         return resp.into_response();
     }
     super::upstream_json_result(crate::ssh_provision::stop_daemon(&state, &id).await)
@@ -1010,13 +1046,12 @@ pub(super) async fn post_ssh_daemon_stop(
 /// `tuic-remote --set-password-if-unset` on stdin over SSH. The request body
 /// carries the digest only — never a credential.
 pub(super) async fn post_configure_ssh_daemon_password(
-    ConnectInfo(addr): ConnectInfo<SocketAddr>,
-    auth: Option<Extension<Authenticated>>,
+    caller: CallerAuthority,
     State(state): State<Arc<AppState>>,
     Path(id): Path<String>,
     Json(request): Json<ProvisionExecuteRequest>,
 ) -> axum::response::Response {
-    if let Err(resp) = require_local_or_auth(&addr, auth.is_some()) {
+    if let Err(resp) = caller.require_owner() {
         return resp.into_response();
     }
     super::upstream_json_result(
@@ -1033,11 +1068,10 @@ pub(super) async fn post_configure_ssh_daemon_password(
 /// caller-supplied host, so an unauthenticated remote caller must never
 /// reach it.
 pub(super) async fn test_connection_http(
-    ConnectInfo(addr): ConnectInfo<SocketAddr>,
-    auth: Option<Extension<Authenticated>>,
+    caller: CallerAuthority,
     Json(request): Json<crate::connection_test::TestConnectionRequest>,
 ) -> impl IntoResponse {
-    if let Err(resp) = require_local_or_auth(&addr, auth.is_some()) {
+    if let Err(resp) = caller.require_owner() {
         return resp.into_response();
     }
     Json(crate::connection_test::test_connection_impl(&request).await).into_response()
@@ -1056,11 +1090,10 @@ pub(super) struct ProbeDirectTlsRequest {
 /// credential-free, but it dials a caller-supplied host, so it is gated exactly
 /// like `test_connection_http`.
 pub(super) async fn probe_direct_tls_http(
-    ConnectInfo(addr): ConnectInfo<SocketAddr>,
-    auth: Option<Extension<Authenticated>>,
+    caller: CallerAuthority,
     Json(request): Json<ProbeDirectTlsRequest>,
 ) -> impl IntoResponse {
-    if let Err(resp) = require_local_or_auth(&addr, auth.is_some()) {
+    if let Err(resp) = caller.require_owner() {
         return resp.into_response();
     }
     json_result(
@@ -1676,8 +1709,7 @@ mod tests {
     async fn delete_remote_connection_http_returns_404_for_a_missing_connection() {
         let state = super::super::tests::test_state();
         let resp = delete_remote_connection(
-            ConnectInfo(loopback()),
-            None,
+            CallerAuthority::from(loopback()),
             State(state),
             Path("does-not-exist".to_string()),
         )
@@ -1694,8 +1726,7 @@ mod tests {
         crate::remote_connection::upsert_remote_connection(&state.data_dir, None, conn).unwrap();
 
         let resp = delete_remote_connection(
-            ConnectInfo(loopback()),
-            None,
+            CallerAuthority::from(loopback()),
             State(state.clone()),
             Path(id.clone()),
         )
@@ -1724,8 +1755,7 @@ mod tests {
         crate::remote_connection::set_pairing_token(&id, "pair-secret").unwrap();
 
         let resp = delete_remote_connection(
-            ConnectInfo(loopback()),
-            None,
+            CallerAuthority::from(loopback()),
             State(state.clone()),
             Path(id.clone()),
         )
@@ -1751,8 +1781,7 @@ mod tests {
         crate::remote_connection::upsert_remote_connection(&state.data_dir, None, conn).unwrap();
 
         let resp = delete_remote_connection(
-            ConnectInfo(std::net::SocketAddr::from(([203, 0, 113, 9], 4000))),
-            None,
+            CallerAuthority::from(std::net::SocketAddr::from(([203, 0, 113, 9], 4000))),
             State(state.clone()),
             Path(id),
         )
@@ -1781,15 +1810,16 @@ mod tests {
         let not_local = std::net::SocketAddr::from(([203, 0, 113, 5], 12345));
         let id = uuid::Uuid::new_v4().to_string();
 
-        let resp =
-            get_remote_connection_password_exists(ConnectInfo(not_local), None, Path(id.clone()))
-                .await
-                .into_response();
+        let resp = get_remote_connection_password_exists(
+            CallerAuthority::from(not_local),
+            Path(id.clone()),
+        )
+        .await
+        .into_response();
         assert_eq!(resp.status(), StatusCode::FORBIDDEN);
 
         let resp = put_remote_connection_password(
-            ConnectInfo(not_local),
-            None,
+            CallerAuthority::from(not_local),
             State(super::super::tests::test_state()),
             Path(id.clone()),
             Json(RemoteConnectionPasswordRequest {
@@ -1809,8 +1839,7 @@ mod tests {
 
         async fn exists_body(id: &str) -> Vec<u8> {
             let resp = get_remote_connection_password_exists(
-                ConnectInfo(loopback()),
-                None,
+                CallerAuthority::from(loopback()),
                 Path(id.to_string()),
             )
             .await
@@ -1824,8 +1853,7 @@ mod tests {
         assert_eq!(exists_body(&id).await, b"false");
 
         let resp = put_remote_connection_password(
-            ConnectInfo(loopback()),
-            None,
+            CallerAuthority::from(loopback()),
             State(super::super::tests::test_state()),
             Path(id.clone()),
             Json(RemoteConnectionPasswordRequest {
@@ -1839,8 +1867,7 @@ mod tests {
 
         // An empty password is the "forget it" request on this route.
         let resp = put_remote_connection_password(
-            ConnectInfo(loopback()),
-            None,
+            CallerAuthority::from(loopback()),
             State(super::super::tests::test_state()),
             Path(id.clone()),
             Json(RemoteConnectionPasswordRequest {
@@ -1868,8 +1895,7 @@ mod tests {
         // Port 1 is reserved and nothing listens there — a fast, reliable
         // Unreachable classification with no real network dependency.
         let resp = test_connection_http(
-            ConnectInfo(loopback()),
-            None,
+            CallerAuthority::from(loopback()),
             Json(crate::connection_test::TestConnectionRequest {
                 transport: crate::remote_connection::RemoteTransport::Local {
                     port: Some(1),
@@ -1897,8 +1923,7 @@ mod tests {
         let mut target = mockito::Server::new_async().await;
         let never = target.mock("GET", "/health").expect(0).create_async().await;
         let resp = test_connection_http(
-            ConnectInfo(std::net::SocketAddr::from(([203, 0, 113, 9], 4000))),
-            None,
+            CallerAuthority::from(std::net::SocketAddr::from(([203, 0, 113, 9], 4000))),
             Json(crate::connection_test::TestConnectionRequest {
                 transport: crate::remote_connection::RemoteTransport::Direct {
                     url: target.url(),
@@ -1922,8 +1947,7 @@ mod tests {
         listener.set_nonblocking(true).unwrap();
         let url = format!("https://{}", listener.local_addr().unwrap());
         let resp = probe_direct_tls_http(
-            ConnectInfo(std::net::SocketAddr::from(([203, 0, 113, 9], 4000))),
-            None,
+            CallerAuthority::from(std::net::SocketAddr::from(([203, 0, 113, 9], 4000))),
             Json(ProbeDirectTlsRequest {
                 url,
                 tls_fingerprint: None,
@@ -1941,8 +1965,7 @@ mod tests {
     #[tokio::test]
     async fn probe_direct_tls_http_answers_the_shared_classification() {
         let resp = probe_direct_tls_http(
-            ConnectInfo(loopback()),
-            None,
+            CallerAuthority::from(loopback()),
             Json(ProbeDirectTlsRequest {
                 url: "http://127.0.0.1:1".to_string(),
                 tls_fingerprint: None,
@@ -1970,8 +1993,7 @@ mod tests {
             .create_async()
             .await;
         let resp = test_connection_http(
-            ConnectInfo(loopback()),
-            None,
+            CallerAuthority::from(loopback()),
             Json(crate::connection_test::TestConnectionRequest {
                 transport: crate::remote_connection::RemoteTransport::Direct {
                     url: target.url(),
@@ -2022,7 +2044,8 @@ mod tests {
     #[tokio::test]
     async fn ssh_daemon_provisioning_routes_refuse_a_public_caller_without_dialling() {
         let (state, id, listener) = ssh_provisioning_fixture();
-        let public = || ConnectInfo(std::net::SocketAddr::from(([203, 0, 113, 5], 12345)));
+        let public =
+            || CallerAuthority::from(std::net::SocketAddr::from(([203, 0, 113, 5], 12345)));
         let digest = || {
             Json(ProvisionExecuteRequest {
                 plan_digest: "0".repeat(64),
@@ -2031,7 +2054,6 @@ mod tests {
         let responses = [
             get_ssh_daemon_plan(
                 public(),
-                None,
                 State(state.clone()),
                 Path(id.clone()),
                 axum::extract::Query(ProvisionPlanQuery {
@@ -2039,18 +2061,10 @@ mod tests {
                 }),
             )
             .await,
-            post_ssh_daemon_start(
-                public(),
-                None,
-                State(state.clone()),
-                Path(id.clone()),
-                digest(),
-            )
-            .await,
-            post_ssh_daemon_stop(public(), None, State(state.clone()), Path(id.clone())).await,
+            post_ssh_daemon_start(public(), State(state.clone()), Path(id.clone()), digest()).await,
+            post_ssh_daemon_stop(public(), State(state.clone()), Path(id.clone())).await,
             post_configure_ssh_daemon_password(
                 public(),
-                None,
                 State(state.clone()),
                 Path(id.clone()),
                 digest(),
@@ -2072,8 +2086,7 @@ mod tests {
     async fn ssh_daemon_start_with_a_stale_digest_runs_nothing() {
         let (state, id, listener) = ssh_provisioning_fixture();
         let plan = get_ssh_daemon_plan(
-            ConnectInfo(loopback()),
-            None,
+            CallerAuthority::from(loopback()),
             State(state.clone()),
             Path(id.clone()),
             axum::extract::Query(ProvisionPlanQuery {
@@ -2090,8 +2103,7 @@ mod tests {
         assert_eq!(plan["digest"].as_str().unwrap().len(), 64);
 
         let resp = post_ssh_daemon_start(
-            ConnectInfo(loopback()),
-            None,
+            CallerAuthority::from(loopback()),
             State(state.clone()),
             Path(id),
             Json(ProvisionExecuteRequest {
@@ -2113,8 +2125,7 @@ mod tests {
     async fn ssh_daemon_routes_refuse_an_unknown_connection() {
         let (state, _id, listener) = ssh_provisioning_fixture();
         let resp = post_ssh_daemon_stop(
-            ConnectInfo(loopback()),
-            None,
+            CallerAuthority::from(loopback()),
             State(state),
             Path("not-a-connection".to_string()),
         )

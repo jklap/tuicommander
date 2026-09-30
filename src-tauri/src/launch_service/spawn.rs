@@ -305,20 +305,41 @@ pub(crate) fn finalize_explicit_spawn_args(
 /// Applied ONLY to the built-in `default_prompt_args` template path — a
 /// user-authored run config (e.g. codex `["exec", "{prompt}"]`) is authoritative
 /// and must never be rewritten behind the user's back.
+///
+/// Returns `(argv, deferred_for_pending_injection, deferred_for_mcp_bind)` — two
+/// independent deferred-prompt slots, never both `Some` for the same spawn.
+/// `deferred_for_pending_injection` (prefill-only TUIs, e.g. codex) is flushed by
+/// BUSY→IDLE detection; `deferred_for_mcp_bind` (Claude only, see
+/// `wait_for_mcp_identity_bound`'s doc comment) is flushed once this session's
+/// own MCP identity binds. They are kept as separate `Option`s rather than one
+/// shared slot specifically so the two unrelated readiness signals that flush
+/// them can never be confused for one another. `defer_for_mcp_bind` is
+/// `false` whenever `agent_type` isn't `"claude"` (the caller already computed
+/// that via `should_defer_prompt_for_mcp_bind`) — checked here as a plain `bool`
+/// input rather than re-deriving it, so this function has one source of truth
+/// for "should this spawn's prompt ride in argv."
 pub(crate) fn finalize_spawn_args(
     agent_type: &str,
     merged: &[String],
     prompt: &str,
-) -> (Vec<String>, Option<String>) {
+    defer_for_mcp_bind: bool,
+) -> (Vec<String>, Option<String>, Option<String>) {
     if crate::agent::prompt_prefill_only(agent_type) {
         let argv = merged
             .iter()
             .filter(|a| !a.contains("{prompt}"))
             .cloned()
             .collect();
-        (argv, Some(prompt.to_string()))
+        (argv, Some(prompt.to_string()), None)
+    } else if defer_for_mcp_bind {
+        let argv = merged
+            .iter()
+            .filter(|a| !a.contains("{prompt}"))
+            .cloned()
+            .collect();
+        (argv, None, Some(prompt.to_string()))
     } else {
-        (substitute_prompt_in_args(merged, prompt), None)
+        (substitute_prompt_in_args(merged, prompt), None, None)
     }
 }
 
@@ -403,11 +424,20 @@ pub(crate) struct McpSpawnArgs<'a> {
     pub(crate) print_mode: bool,
     pub(crate) output_format: Option<&'a str>,
     pub(crate) default_template: bool,
+    /// See `finalize_spawn_args`'s doc comment. Only meaningful when
+    /// `default_template` is true — explicit/user-authored args are always
+    /// authoritative and never deferred for MCP-bind reasons.
+    pub(crate) defer_for_mcp_bind: bool,
 }
+
+/// `(argv, deferred_for_pending_injection, deferred_for_mcp_bind)` — see
+/// `finalize_spawn_args`'s doc comment for what the two `Option`s mean and why
+/// they're never both `Some` for the same spawn.
+pub(crate) type SpawnArgsAndDeferrals = (Vec<String>, Option<String>, Option<String>);
 
 pub(crate) fn compose_mcp_spawn_args(
     spawn: McpSpawnArgs<'_>,
-) -> Result<(Vec<String>, Option<String>), String> {
+) -> Result<SpawnArgsAndDeferrals, String> {
     // Built-in templates contain task-specific subcommands/flags as well as
     // the placeholder. An empty launch uses only its ordinary launch options.
     let args = if spawn.prompt.is_empty() && spawn.default_template {
@@ -424,16 +454,19 @@ pub(crate) fn compose_mcp_spawn_args(
         spawn.default_template,
     )?;
     if spawn.prompt.is_empty() {
-        return Ok((substitute_prompt_in_args(&merged, spawn.prompt), None));
+        return Ok((substitute_prompt_in_args(&merged, spawn.prompt), None, None));
     }
     if spawn.default_template {
-        Ok(finalize_spawn_args(spawn.agent_type, &merged, spawn.prompt))
-    } else {
-        Ok(finalize_explicit_spawn_args(
+        Ok(finalize_spawn_args(
             spawn.agent_type,
             &merged,
             spawn.prompt,
+            spawn.defer_for_mcp_bind,
         ))
+    } else {
+        let (argv, deferred) =
+            finalize_explicit_spawn_args(spawn.agent_type, &merged, spawn.prompt);
+        Ok((argv, deferred, None))
     }
 }
 
@@ -602,6 +635,10 @@ pub(crate) struct SpawnedSession {
     pub parent_session_id: Option<String>,
     pub launch_warning: Option<String>,
     pub prompt_deferred: bool,
+    /// The prompt was withheld from argv until this session's own MCP
+    /// identity binds (`should_defer_prompt_for_mcp_bind`).
+    #[serde(default)]
+    pub prompt_deferred_for_mcp_bind: bool,
 }
 
 /// Only the launch journal may reserve a PTY identity before side effects.
@@ -859,6 +896,26 @@ pub(crate) fn spawn_with_identity(
     // Initial prompt withheld from argv for prefill-only TUIs (codex):
     // queued into pending_injections after session registration below.
     let mut deferred_initial_prompt: Option<String> = None;
+    // Close the MCP-handshake readiness race (see `wait_for_mcp_identity_bound`'s
+    // doc comment): a freshly spawned Claude process can answer its very first
+    // turn before its own MCP client has finished connecting to this server, so
+    // it never sees any `mcp__tuicommander__*` tools for that turn. Scoped to
+    // Claude, interactive-only spawns — print-mode is one-shot with no later
+    // delivery opportunity, and other agent types' MCP-tool-availability
+    // characteristics haven't been verified. Further scoped to the plain
+    // default-template spawn shape below (no run config, no explicit `args`).
+    let defer_prompt_for_mcp_bind = crate::mcp_http::mcp_transport::should_defer_prompt_for_mcp_bind(
+            effective_agent_type.as_deref(),
+            request.print_mode,
+        )
+        // An empty prompt is a plain launch: nothing to deliver, so nothing to defer.
+        && !effective_prompt.is_empty();
+    // Separate from the above: a Claude prompt withheld from argv so it can be
+    // delivered via the mailbox (`push_agent_inbox`) once this session's own MCP
+    // identity has bound. Deliberately not folded into
+    // `deferred_initial_prompt`/`pending_injections`: that mechanism's flush
+    // trigger is shell/TUI-idle detection, an unrelated readiness signal.
+    let mut deferred_prompt_for_mcp_bind: Option<String> = None;
     let mut launch_args: Vec<String> = Vec::new();
 
     if let Some(raw_args) = request.args.as_ref() {
@@ -868,18 +925,22 @@ pub(crate) fn spawn_with_identity(
         // append it for normal CLIs, or defer it through PTY injection
         // for prefill-only TUIs such as interactive Codex.
         let agent_type = effective_agent_type.as_deref().unwrap_or_default();
-        let (final_args, deferred) = match compose_mcp_spawn_args(McpSpawnArgs {
-            agent_type,
-            args: raw_args,
-            prompt: &effective_prompt,
-            model: effective_model,
-            print_mode: request.print_mode,
-            output_format: request.output_format.as_deref(),
-            default_template: false,
-        }) {
-            Ok(m) => m,
-            Err(e) => return Err(SpawnError::Message(e)),
-        };
+        let (final_args, deferred, _deferred_mcp_bind) =
+            match compose_mcp_spawn_args(McpSpawnArgs {
+                agent_type,
+                args: raw_args,
+                prompt: &effective_prompt,
+                model: effective_model,
+                print_mode: request.print_mode,
+                output_format: request.output_format.as_deref(),
+                default_template: false,
+                // Explicit user-authored args are always authoritative — never
+                // deferred for MCP-bind reasons.
+                defer_for_mcp_bind: false,
+            }) {
+                Ok(m) => m,
+                Err(e) => return Err(SpawnError::Message(e)),
+            };
         deferred_initial_prompt = deferred;
         launch_args.extend(final_args);
     } else if let Some(ref rc) = resolved {
@@ -890,18 +951,21 @@ pub(crate) fn spawn_with_identity(
             // subcommand configs must not be rewritten into PTY delivery.
             let agent_type = effective_agent_type.as_deref().unwrap_or_default();
             if rc.default_config && is_direct_codex_executable(&binary_path) {
-                let (final_args, deferred) = match compose_mcp_spawn_args(McpSpawnArgs {
-                    agent_type,
-                    args: rc_args,
-                    prompt: &effective_prompt,
-                    model: effective_model,
-                    print_mode: request.print_mode,
-                    output_format: request.output_format.as_deref(),
-                    default_template: false,
-                }) {
-                    Ok(args) => args,
-                    Err(error) => return Err(SpawnError::Message(error)),
-                };
+                let (final_args, deferred, _deferred_mcp_bind) =
+                    match compose_mcp_spawn_args(McpSpawnArgs {
+                        agent_type,
+                        args: rc_args,
+                        prompt: &effective_prompt,
+                        model: effective_model,
+                        print_mode: request.print_mode,
+                        output_format: request.output_format.as_deref(),
+                        default_template: false,
+                        // A user-authored run config is authoritative (never deferred).
+                        defer_for_mcp_bind: false,
+                    }) {
+                        Ok(args) => args,
+                        Err(error) => return Err(SpawnError::Message(error)),
+                    };
                 deferred_initial_prompt = deferred;
                 launch_args.extend(final_args);
             } else {
@@ -928,19 +992,26 @@ pub(crate) fn spawn_with_identity(
             let agent_type = effective_agent_type.as_deref().unwrap_or_default();
             match crate::agent::default_prompt_args(agent_type) {
                 Some(template) => {
-                    let (final_args, deferred) = match compose_mcp_spawn_args(McpSpawnArgs {
-                        agent_type,
-                        args: &template,
-                        prompt: &effective_prompt,
-                        model: effective_model,
-                        print_mode: request.print_mode,
-                        output_format: request.output_format.as_deref(),
-                        default_template: true,
-                    }) {
-                        Ok(m) => m,
-                        Err(e) => return Err(SpawnError::Message(e)),
-                    };
+                    let (final_args, deferred, deferred_mcp_bind) =
+                        match compose_mcp_spawn_args(McpSpawnArgs {
+                            agent_type,
+                            args: &template,
+                            prompt: &effective_prompt,
+                            model: effective_model,
+                            print_mode: request.print_mode,
+                            output_format: request.output_format.as_deref(),
+                            default_template: true,
+                            // The realistic call shape (`agent_type: "claude"`, no
+                            // `binary_path`, no run config authored for "claude")
+                            // lands exactly here — this is the branch that MUST
+                            // honor the flag.
+                            defer_for_mcp_bind: defer_prompt_for_mcp_bind,
+                        }) {
+                            Ok(m) => m,
+                            Err(e) => return Err(SpawnError::Message(e)),
+                        };
                     deferred_initial_prompt = deferred;
+                    deferred_prompt_for_mcp_bind = deferred_mcp_bind;
                     launch_args.extend(final_args);
                 }
                 None => {
@@ -955,19 +1026,25 @@ pub(crate) fn spawn_with_identity(
         // No run config, no explicit args — default MCP param logic
         if is_direct_codex_executable(&binary_path) {
             let template = crate::agent::default_prompt_args("codex").unwrap_or_default();
-            let (final_args, deferred) = match compose_mcp_spawn_args(McpSpawnArgs {
-                agent_type: "codex",
-                args: &template,
-                prompt: &effective_prompt,
-                model: effective_model,
-                print_mode: request.print_mode,
-                output_format: request.output_format.as_deref(),
-                default_template: true,
-            }) {
-                Ok(m) => m,
-                Err(e) => return Err(SpawnError::Message(e)),
-            };
+            let (final_args, deferred, deferred_mcp_bind) =
+                match compose_mcp_spawn_args(McpSpawnArgs {
+                    agent_type: "codex",
+                    args: &template,
+                    prompt: &effective_prompt,
+                    model: effective_model,
+                    print_mode: request.print_mode,
+                    output_format: request.output_format.as_deref(),
+                    default_template: true,
+                    // Always false in practice (`effective_agent_type` is forced to
+                    // "codex" here); passed through so this call site's contract
+                    // matches the shared function's.
+                    defer_for_mcp_bind: defer_prompt_for_mcp_bind,
+                }) {
+                    Ok(m) => m,
+                    Err(e) => return Err(SpawnError::Message(e)),
+                };
             deferred_initial_prompt = deferred;
+            deferred_prompt_for_mcp_bind = deferred_mcp_bind;
             launch_args.extend(final_args);
         } else {
             if request.print_mode {
@@ -981,7 +1058,9 @@ pub(crate) fn spawn_with_identity(
                 launch_args.push("--model".to_string());
                 launch_args.push(model.to_string());
             }
-            if !effective_prompt.is_empty() {
+            if defer_prompt_for_mcp_bind {
+                deferred_prompt_for_mcp_bind = Some(effective_prompt.clone());
+            } else if !effective_prompt.is_empty() {
                 launch_args.push(effective_prompt.clone());
             }
         }
@@ -1308,6 +1387,24 @@ pub(crate) fn spawn_with_identity(
             .insert(session_id.clone(), capabilities);
     }
 
+    // Computed before the `if let Some(prompt_text) = deferred_prompt_for_mcp_bind`
+    // block below moves it — feeds the response's own deferral notice.
+    let prompt_deferred_for_mcp_bind = deferred_prompt_for_mcp_bind.is_some();
+
+    // Deliver a prompt withheld from argv by `defer_prompt_for_mcp_bind` above.
+    // See `spawn_deferred_prompt_delivery`'s doc comment for the full mechanism.
+    // `caller_tuic` is `None`, not `Some(session_id.clone())`, when there's no
+    // caller identity — falling back to the recipient's own id would make the
+    // delivered message claim to be from itself.
+    if let Some(prompt_text) = deferred_prompt_for_mcp_bind {
+        crate::mcp_http::mcp_transport::spawn_deferred_prompt_delivery(
+            Arc::clone(state),
+            session_id.clone(),
+            caller_tuic.clone(),
+            prompt_text,
+        );
+    }
+
     // Bidirectional communication additionally needs an identified
     // parent. The child receives TUIC_PARENT + the spawn preamble; the
     // parent receives the child target in the response below.
@@ -1368,6 +1465,7 @@ pub(crate) fn spawn_with_identity(
         parent_session_id: caller_tuic,
         launch_warning: codex_wrapper_warning,
         prompt_deferred,
+        prompt_deferred_for_mcp_bind,
     })
 }
 

@@ -13,6 +13,7 @@ use serde::Deserialize;
 /// field here is a function of the ids passed in: the response carries no static
 /// prose block, because the operational workflow it would otherwise repeat lives
 /// in `agent(register).workflow`, which the caller has already read.
+#[allow(clippy::too_many_arguments)] // every arg is an independent, unrelated response field
 pub(crate) fn spawn_response(
     session_id: &str,
     task_id: &str,
@@ -21,6 +22,7 @@ pub(crate) fn spawn_response(
     caller_tuic: Option<&str>,
     codex_wrapper_warning: Option<&str>,
     prompt_deferred: bool,
+    prompt_deferred_for_mcp_bind: bool,
 ) -> serde_json::Value {
     let mut response = serde_json::json!({
         "session_id": session_id,
@@ -47,6 +49,24 @@ pub(crate) fn spawn_response(
         obj.insert(
             "prompt_delivery".to_string(),
             serde_json::json!("queued — the child must reach its ready prompt first; a prompt_delivery_failed notice follows if it does not, and carries the prompt for re-delivery"),
+        );
+    }
+    // Mutually exclusive with the field above — a spawn is never both
+    // prefill-only-deferred (codex) and MCP-bind-deferred (claude). See
+    // `wait_for_mcp_identity_bound`'s doc comment. Named to warn about the one
+    // real ordering hazard this mechanism has: a caller that immediately
+    // follows up with `agent action=send` is not gated on the same wait, so
+    // that follow-up can land in the child's inbox BEFORE this original prompt.
+    if prompt_deferred_for_mcp_bind && let Some(obj) = response.as_object_mut() {
+        obj.insert(
+            "prompt_delivery".to_string(),
+            serde_json::json!(format!(
+                "queued — withheld from launch until this session's own MCP identity binds \
+                 (up to {}ms, fail-open), so it never has to answer with an incomplete tool \
+                 list. A follow-up agent(action=send) issued right after this spawn is NOT \
+                 gated on the same wait and can arrive before this prompt does.",
+                super::mcp_transport_session_agent::MCP_IDENTITY_BIND_TIMEOUT_MS
+            )),
         );
     }
     if let Some(warning) = codex_wrapper_warning
@@ -211,6 +231,7 @@ pub(crate) fn response(result: Result<SpawnedSession, SpawnError>) -> serde_json
             child.parent_session_id.as_deref(),
             child.launch_warning.as_deref(),
             child.prompt_deferred,
+            child.prompt_deferred_for_mcp_bind,
         ),
         Err(error) => {
             let mut response = serde_json::json!({"error":error.to_string()});

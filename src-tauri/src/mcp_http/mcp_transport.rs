@@ -146,7 +146,8 @@ use super::mcp_transport_peer::retire_repaired_phantom_identity;
 #[cfg(test)]
 use super::mcp_transport_peer::takeover_rejection_report;
 
-use super::mcp_transport_peer::{apply_initialize_identity, identity_from_client_ancestry};
+pub(super) use super::mcp_transport_peer::apply_initialize_identity;
+use super::mcp_transport_peer::identity_from_client_ancestry;
 #[cfg(test)]
 use crate::launch_service::identity::task_owner_identity;
 
@@ -161,6 +162,10 @@ use super::mcp_transport_session_agent::handle_session_suspend;
 
 pub(super) use super::mcp_transport_session_agent::session_output;
 
+pub(crate) use super::mcp_transport_session_agent::should_defer_prompt_for_mcp_bind;
+pub(crate) use super::mcp_transport_session_agent::spawn_deferred_prompt_delivery;
+#[cfg(test)]
+use super::mcp_transport_session_agent::wait_for_mcp_identity_bound;
 use super::mcp_transport_session_agent::{handle_session_input_and_read, handle_session_wait};
 
 /// Serialize a value to JSON, returning a structured error on failure instead of silent null.

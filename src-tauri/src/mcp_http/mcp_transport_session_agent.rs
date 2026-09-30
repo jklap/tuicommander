@@ -14,6 +14,7 @@ use super::mcp_transport::insert_optional_value;
 use super::mcp_transport::to_json_or_error;
 use super::mcp_transport_ancillary::resolve_mcp_origin_pty;
 use super::mcp_transport_ancillary::resolve_mcp_origin_session;
+use super::mcp_transport_peer::PEER_IDENTITY_BIND_LOCK;
 use super::mcp_transport_peer::handle_typed_messaging;
 use crate::launch_service::identity::TASK_POLL_INTERVAL_MS;
 use crate::launch_service::identity::caller_task_identities;
@@ -334,6 +335,178 @@ pub(crate) async fn wait_for_shell_idle(
         session_wait_met(s, session_id, "idle")
     })
     .await
+}
+
+/// Whether `agent action=spawn` should withhold the prompt from launch argv
+/// and deliver it later via the mailbox once this session's MCP identity has
+/// bound, instead of embedding it directly in the launch command. See
+/// [`wait_for_mcp_identity_bound`]'s doc comment for why. Scoped to Claude,
+/// interactive-only spawns: print-mode is one-shot with no later delivery
+/// opportunity, and every other agent type's MCP-tool-availability
+/// characteristics haven't been verified.
+///
+/// This flag alone does nothing — it must be threaded into `finalize_spawn_args`
+/// (via `McpSpawnArgs::defer_for_mcp_bind`) at EVERY call site that can produce
+/// a claude default-template argv, not just the one reached when a caller
+/// explicitly passes `binary_path`. A first version of this fix only wired it
+/// into that one manual branch and missed the far more common
+/// `agent_type: "claude"` + no `binary_path` + no run config path (which
+/// resolves `Some(ResolvedRunConfig { args: None, .. })` and takes the
+/// `default_prompt_args` template branch instead) — a code review caught that
+/// the fix was effectively dead for its own motivating scenario. If you add a
+/// FOURTH way to reach the default-template argv shape, check it against this
+/// flag too.
+///
+/// Shared (via [`spawn_deferred_prompt_delivery`]) by all three spawn paths that can
+/// produce a claude default-template argv with an embedded prompt: this MCP tool's
+/// `"spawn"` action, `agent_routes::spawn_agent_session` (`POST /sessions/agent`), and the
+/// desktop `agent::spawn_agent` Tauri command.
+///
+/// No other spawn path embeds a structured prompt in an interactive Claude argv on this
+/// codebase (there is no in-process agent loop or `spawn_session_for_agent`), so these
+/// three are the complete set.
+pub(crate) fn should_defer_prompt_for_mcp_bind(agent_type: Option<&str>, print_mode: bool) -> bool {
+    agent_type == Some("claude") && !print_mode
+}
+
+/// Bound for [`wait_for_mcp_identity_bound`] — how long `agent action=spawn`
+/// waits for a freshly launched Claude session's own MCP client to complete
+/// its `initialize` handshake before delivering the deferred initial prompt
+/// anyway. Same 5s default as [`SHELL_READINESS_TIMEOUT_MS`], kept as its own
+/// named constant since the two gates wait on unrelated signals (shell prompt
+/// readiness vs. this process's own MCP connection) and may need to be tuned
+/// independently once real handshake latency is measured.
+pub(crate) const MCP_IDENTITY_BIND_TIMEOUT_MS: u64 = 5_000;
+
+/// Block until `tuic_session`'s MCP identity has bound a real MCP protocol
+/// session (`PeerAgent.mcp_session_id` non-empty), or `timeout_ms` elapses.
+///
+/// `agent action=spawn` pre-inserts a `PeerAgent` row for every managed child
+/// at spawn time, before the child's own process has even started — with
+/// `mcp_session_id: String::new()` — specifically so the peer is addressable
+/// immediately (`list_peers`, `send`) independent of whether its own MCP
+/// bridge ever connects. That means `state.peer_agents.contains_key(...)` is
+/// true from the very first instant and is USELESS as a "has this session's
+/// own MCP handshake completed" signal — the real signal is whether
+/// `mcp_session_id` has been overwritten by [`apply_initialize_identity`]'s
+/// real bind, which only happens once the child's own `claude` process
+/// performs its `initialize` request against this server.
+///
+/// Deliberately a short poll, not event-driven like [`wait_for_shell_idle`]:
+/// `apply_initialize_identity`/`bind_peer_identity_locked` are pure map
+/// writes with no event-bus notification on a fresh bind, so there is
+/// nothing to subscribe to. A 50ms poll against a `DashMap` lookup is cheap.
+///
+/// Fail-open by design, matching `wait_for_shell_idle`: returns `false` on
+/// timeout rather than erroring. The caller (`agent action=spawn`'s deferred
+/// prompt delivery) proceeds and delivers the prompt anyway on a timeout —
+/// best-effort, never blocks the child forever.
+pub(crate) async fn wait_for_mcp_identity_bound(
+    state: &Arc<AppState>,
+    tuic_session: &str,
+    timeout_ms: u64,
+) -> bool {
+    let is_bound = |s: &Arc<AppState>| {
+        s.peer_agents
+            .get(tuic_session)
+            .is_some_and(|peer| !peer.mcp_session_id.is_empty())
+    };
+    if is_bound(state) {
+        return true;
+    }
+    let deadline = tokio::time::Instant::now() + std::time::Duration::from_millis(timeout_ms);
+    loop {
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        if is_bound(state) {
+            return true;
+        }
+        if tokio::time::Instant::now() >= deadline {
+            return false;
+        }
+    }
+}
+
+/// Deliver a prompt withheld from launch argv by [`should_defer_prompt_for_mcp_bind`]:
+/// wait (bounded, fail-open — see [`wait_for_mcp_identity_bound`]) for `tuic_session`'s
+/// own MCP identity to bind, then deliver via the same two primitives the general
+/// (non-orchestrator) branch of `agent action=send` uses for any managed recipient with
+/// no live wait/channel already open — `push_agent_inbox`, then
+/// `pty::deliver_notice_to_managed_pty(..., PEER_MAIL_WAKE)` to type the "[TUIC] message
+/// available" notice into the terminal, then `pty::settle_terminal_delivery` to record the
+/// outcome — so a fast-answering child never gets to look at an incomplete tool list for
+/// its very first turn. The `send` handler's optional live-SSE-channel fast path and
+/// Waiter/orchestrator-registration branches are not reachable here (nobody has registered
+/// a wait or a channel for a session that has not even started yet), so this is
+/// behaviorally the same path `send` would take for this exact recipient at this exact
+/// moment — INCLUDING its `PEER_IDENTITY_BIND_LOCK` existence check immediately before
+/// delivery (below), so a session killed/retired during the up-to-5s wait never gets a
+/// message filed under an identity that no longer exists, exactly like `send`'s own "never
+/// file under an identity removed a moment later" guarantee.
+///
+/// Detached via `tokio::spawn` internally rather than awaited — the caller (any spawn path)
+/// must keep returning immediately, unaffected by this wait.
+///
+/// `from_tuic_session`: the caller-agent's own identity to attribute the delivered message
+/// to, or `None` when there is no caller identity (an HTTP/desktop-IPC-originated spawn has
+/// no agent-to-agent caller). `None` becomes an empty-string sentinel on the delivered
+/// `AgentMessage`, never `tuic_session` itself — falling back to the recipient's own id
+/// would make the message claim to be from itself (this file's own
+/// `enqueue_state_change_to_parent` guards against the identical self-referential shape).
+///
+/// Shared by every spawn path that can defer a Claude prompt this way: the MCP
+/// `agent action=spawn` tool (`handle_agent_with_parent_cwd`), `POST /sessions/agent`
+/// (`agent_routes::spawn_agent_session`), and the desktop `spawn_agent` Tauri command
+/// (`agent::spawn_agent`). Originally implemented inline only in the first of those; kept as
+/// exactly one function once the other two needed the identical sequence, rather than
+/// widening the visibility of `PEER_IDENTITY_BIND_LOCK`/`push_agent_inbox`/
+/// `deliver_notice_to_managed_pty`/`settle_terminal_delivery` piecemeal into other files.
+pub(crate) fn spawn_deferred_prompt_delivery(
+    state: Arc<AppState>,
+    tuic_session: String,
+    from_tuic_session: Option<String>,
+    prompt: String,
+) {
+    let gate_from = from_tuic_session.unwrap_or_default();
+    tokio::spawn(async move {
+        wait_for_mcp_identity_bound(&state, &tuic_session, MCP_IDENTITY_BIND_TIMEOUT_MS).await;
+        let now_ms = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_millis() as u64;
+        let msg = crate::state::AgentMessage {
+            id: uuid::Uuid::new_v4().to_string(),
+            from_tuic_session: gate_from,
+            from_name: "tuic".to_string(),
+            content: prompt,
+            timestamp: now_ms,
+            delivered_via_channel: false,
+            report: None,
+        };
+        let msg_id = msg.id.clone();
+        let filed = {
+            let _bind_guard = PEER_IDENTITY_BIND_LOCK.lock();
+            if state.peer_agents.contains_key(&tuic_session) {
+                state.push_agent_inbox(&tuic_session, msg);
+                true
+            } else {
+                false
+            }
+        };
+        if !filed {
+            // The session was killed/retired during the wait — nothing to deliver
+            // into and nothing to wake. Matches `send`'s own "recipient not
+            // registered" outcome; this path never surfaces an error to anyone
+            // since there is no caller left waiting on this specific spawn's
+            // prompt delivery.
+            return;
+        }
+        let outcome = crate::pty::deliver_notice_to_managed_pty(
+            &state,
+            &tuic_session,
+            crate::pty::PEER_MAIL_WAKE,
+        );
+        crate::pty::settle_terminal_delivery(&state, &tuic_session, &msg_id, outcome);
+    });
 }
 
 /// `session action=wait` — block (server-side) until the session is idle or has
