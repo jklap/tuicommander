@@ -32,6 +32,7 @@ import { repoSettingsStore } from "../../stores/repoSettings";
 import { settingsStore } from "../../stores/settings";
 import { sidebarPluginStore } from "../../stores/sidebarPluginStore";
 import { uiStore } from "../../stores/ui";
+import { savedTerminalsFor } from "../../stores/workspaceIdentity";
 import { isTauri } from "../../transport";
 import { cx } from "../../utils";
 import { onClickKeyDown } from "../../utils/a11y";
@@ -994,7 +995,7 @@ export const BranchItem: Component<{
 	const handleDoubleClick = (e: MouseEvent) => {
 		e.stopPropagation();
 		if (props.branch.isMain || props.branch.isShell) {
-			if (props.branch.savedTerminals?.length) return;
+			if (savedTerminalsFor(props.branch).length > 0) return;
 			props.onAddTerminal();
 		} else {
 			props.onRename();
@@ -1765,7 +1766,7 @@ export const RepoSection: Component<{
 			isMainCheckout: isMainCheckoutOf(branch, props.repo.path),
 			isSelected: props.repo.activeWorkspaceId === branch.workspaceId,
 			isShell: branch.isShell,
-			sessions: branch.terminals.length + (branch.savedTerminals?.length ?? 0),
+			sessions: branch.terminals.length + savedTerminalsFor(branch).length,
 			additions: branch.additions,
 			deletions: branch.deletions,
 			dirtyFiles: branch.lifecycleStatus?.dirtyFiles,

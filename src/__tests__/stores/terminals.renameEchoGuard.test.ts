@@ -58,6 +58,22 @@ describe("terminalsStore update() — set_session_name echo guard", () => {
 		});
 	});
 
+	it("keeps a pending launch title and sends it back when an early OSC title arrives", () => {
+		testInScope(() => {
+			const id = store.add(makeTerminal({ sessionId: "sess-1", name: "Claude Code", launchTitlePending: true }));
+			store.applyBackendRename(id, "claude --resume", false);
+			expect(store.get(id)?.name).toBe("Claude Code");
+			expect(rpc).toHaveBeenCalledWith("set_session_name", {
+				sessionId: "sess-1",
+				name: "Claude Code",
+				isCustom: false,
+			});
+			// A user rename from another client still wins.
+			store.applyBackendRename(id, "mine", true);
+			expect(store.get(id)).toMatchObject({ name: "mine", nameIsCustom: true });
+		});
+	});
+
 	it("still echoes when nameIsCustom flips even though the name text is unchanged", () => {
 		testInScope(() => {
 			const id = store.add(makeTerminal({ sessionId: "sess-1" }));

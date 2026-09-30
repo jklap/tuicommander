@@ -9,6 +9,7 @@ import { isPerfDebug } from "../utils/perfDebug";
 import { buildTerminalFamily } from "../utils/terminalFamily";
 import { BUSY_HOLD_MS, type SessionActivity } from "../utils/terminalVisualState";
 import { appLogger } from "./appLogger";
+import { CLIENT_INSTANCE_ID } from "./clientInstance";
 import { activatePaneExclusively, registerPaneDeactivator, tabOrderingStore } from "./tabManager";
 
 /** Type of input being awaited */
@@ -804,16 +805,41 @@ function createTerminalsStore() {
 				setState("activeId", id);
 			});
 			// The backend keys visibility by PTY session id, never by the `term-N` tab id.
+			// viewerId (B.8): this client's own id, so a browser tab blurring a
+			// session cannot SIGSTOP it out from under the desktop app's own
+			// still-live view of the same session (or vice versa) — visibility
+			// is now per-viewer, "visible" means visible to ANY of them. See
+			// AppState::is_session_visible's doc comment.
 			const reportVisible = (termId: string, visible: boolean) => {
 				const sessionId = state.terminals[termId]?.sessionId;
-				if (sessionId) rpc("set_session_visible", { sessionId, visible }).catch(() => {});
+				if (sessionId)
+					rpc("set_session_visible", { sessionId, visible, viewerId: CLIENT_INSTANCE_ID }).catch(() => {});
 			};
 			if (prevId && prevId !== id) reportVisible(prevId, false);
 			if (id) reportVisible(id, true);
 		},
 
-		/** Update terminal data */
-		update(id: string, data: Partial<TerminalState>): void {
+		/** Apply a name the backend already holds (OSC title, tmux, MCP) without
+		 *  echoing it back. A menu launch keeps its own title until the agent is
+		 *  ready: a title that arrives earlier is dropped, and the kept name is
+		 *  sent back so the backend does not keep the dropped one. */
+		applyBackendRename(id: string, name: string, isCustom: boolean): void {
+			const terminal = state.terminals[id];
+			if (!terminal) return;
+			if (terminal.launchTitlePending && !isCustom) {
+				if (name === terminal.name) return;
+				syncedNames.delete(id);
+				this.update(id, { name: terminal.name });
+				return;
+			}
+			this.update(id, { name, nameIsCustom: isCustom }, { echo: false });
+		},
+
+		/** Update terminal data. `{ echo: false }` suppresses the name/accent-color
+		 *  echo-back to the backend below, for a purely cosmetic local write (the
+		 *  auto-close countdown's "(5s)" suffix) that must never become the
+		 *  session's real display name. */
+		update(id: string, data: Partial<TerminalState>, options?: { echo?: boolean }): void {
 			if (!state.terminals[id]) {
 				appLogger.warn("terminal", `update(${id}) — terminal not in store, ignoring`);
 				return;
@@ -886,33 +912,41 @@ function createTerminalsStore() {
 			// user-protected rename from a transient OSC/intent title. The
 			// `syncedNames` dedup also stops the backend's own `session-renamed`
 			// echo (tmux `select-pane -T`, OSC titles) from ping-ponging back.
-			if ("name" in data) {
-				const sessionId = state.terminals[id]?.sessionId;
-				const name = data.name ?? null;
-				const isCustom = state.terminals[id]?.nameIsCustom ?? false;
-				const synced = JSON.stringify([sessionId, name, isCustom]);
-				if (sessionId && syncedNames.get(id) !== synced) {
-					syncedNames.set(id, synced);
-					rpc("set_session_name", { sessionId, name, isCustom }).catch(() => {
-						// A failed sync must not suppress the next attempt.
-						if (syncedNames.get(id) === synced) syncedNames.delete(id);
-					});
-				}
-			}
-			// Echo guard for the accent color: the backend's
-			// `session-accent-color-changed` event (tmux
-			// `set-option ... *-border-style`) flows through this same
-			// `update()`, and echoing it straight back unconditionally would
-			// re-trigger the backend's own emit — the ping-pong class of bug the
-			// name dedup above exists to prevent.
 			const nextAccentColor = state.terminals[id]?.accentColor ?? null;
-			if ("accentColor" in data && nextAccentColor !== prevAccentColor) {
-				const sessionId = state.terminals[id]?.sessionId;
-				if (sessionId) {
-					rpc("set_session_accent_color", {
-						sessionId,
-						color: nextAccentColor,
-					}).catch(() => {});
+			// `{ echo: false }` skips both echoes below entirely — for a write
+			// that must never round-trip to the backend regardless of whether it
+			// "changed" (the auto-close countdown's cosmetic "(5s)" name suffix
+			// is the motivating case: relying on `sessionId` already being
+			// nulled first to suppress the echo was fragile — any reordering of
+			// that write relative to this one broke it silently).
+			if (options?.echo !== false) {
+				if ("name" in data) {
+					const sessionId = state.terminals[id]?.sessionId;
+					const name = data.name ?? null;
+					const isCustom = state.terminals[id]?.nameIsCustom ?? false;
+					const synced = JSON.stringify([sessionId, name, isCustom]);
+					if (sessionId && syncedNames.get(id) !== synced) {
+						syncedNames.set(id, synced);
+						rpc("set_session_name", { sessionId, name, isCustom }).catch(() => {
+							// A failed sync must not suppress the next attempt.
+							if (syncedNames.get(id) === synced) syncedNames.delete(id);
+						});
+					}
+				}
+				// Echo guard for the accent color: the backend's
+				// `session-accent-color-changed` event (tmux
+				// `set-option ... *-border-style`) flows through this same
+				// `update()`, and echoing it straight back unconditionally would
+				// re-trigger the backend's own emit — the ping-pong class of bug the
+				// name dedup above exists to prevent.
+				if ("accentColor" in data && nextAccentColor !== prevAccentColor) {
+					const sessionId = state.terminals[id]?.sessionId;
+					if (sessionId) {
+						rpc("set_session_accent_color", {
+							sessionId,
+							color: nextAccentColor,
+						}).catch(() => {});
+					}
 				}
 			}
 		},

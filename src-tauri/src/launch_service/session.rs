@@ -30,49 +30,24 @@ pub(crate) fn suspend_refusal(ss: &crate::state::SessionState) -> Option<&'stati
 
 /// Close is idempotent and preserves the post-mortem tombstone.
 pub(crate) fn close(state: &Arc<AppState>, session_id: &str, reason: &str) {
-    let existed = crate::pty::close_pty_core_with_reason(state, session_id, false, reason)
-        .is_some()
-        || state.grid.vt_log_buffers.contains_key(session_id);
-    if existed {
-        // Notify frontend and SSE consumers so the tab is removed from
-        // the UI. Without this the reader thread's EOF-driven
-        // session-closed event may never fire (the cloned reader fd
-        // keeps the pty master alive after close_pty_core drops it).
-        state.emit_pty_event(crate::state::AppEvent::SessionClosed {
-            session_id: session_id.to_string(),
-            reason: "closed".to_string(),
-        });
-        #[cfg(feature = "desktop")]
-        if let Some(app) = state.app_handle.read().as_ref() {
-            let _ = app.emit(
-                "session-closed",
-                serde_json::json!({
-                    "session_id": session_id,
-                    "reason": "closed",
-                }),
-            );
-        }
+    // `close_pty_core_with_reason` announces the close itself
+    // (`pty::emit_session_closed`, dual-emitted, before the per-session WS
+    // channel is reaped), so no caller emits a second `session-closed`.
+    // A session whose process already exited has no live PTY, so
+    // `close_pty_core_with_reason` returns `None` without announcing; its
+    // retained screen still backs an open tab, which only the announce removes.
+    if crate::pty::close_pty_core_with_reason(state, session_id, false, reason).is_none()
+        && state.grid.vt_log_buffers.contains_key(session_id)
+    {
+        crate::pty::emit_session_closed(state, session_id, "closed");
     }
     // SIMP-1: drain HTML tabs registered by this session and emit close.
     emit_close_html_tabs(state.as_ref(), session_id);
 }
 
 pub(crate) fn stop(state: &Arc<AppState>, session_id: &str) -> Result<(), String> {
+    // `kill_pty_core` announces the close itself (`pty::emit_session_closed`).
     if crate::pty::kill_pty_core(state, session_id) {
-        state.emit_pty_event(crate::state::AppEvent::SessionClosed {
-            session_id: session_id.to_string(),
-            reason: "killed".to_string(),
-        });
-        #[cfg(feature = "desktop")]
-        if let Some(app) = state.app_handle.read().as_ref() {
-            let _ = app.emit(
-                "session-closed",
-                serde_json::json!({
-                    "session_id": session_id,
-                    "reason": "killed",
-                }),
-            );
-        }
         // SIMP-1: drain HTML tabs registered by this session and emit close.
         emit_close_html_tabs(state, session_id);
         Ok(())
@@ -126,30 +101,6 @@ pub(crate) fn live_tuic_session_for_pty(state: &AppState, session_id: &str) -> O
     has_fallback.then(|| session_id.to_owned())
 }
 
-/// Publish PTY creation to the native frontend at the same boundary for both transports.
-#[cfg(feature = "desktop")]
-pub(crate) fn emit_native_agent_session_created(
-    emit: impl FnOnce(&str, serde_json::Value),
-    state: &AppState,
-    session_id: &str,
-    cwd: Option<&str>,
-    agent_type: Option<&str>,
-    display_name: Option<&str>,
-    parent_session: Option<&str>,
-) {
-    emit(
-        "session-created",
-        serde_json::json!({
-            "session_id": session_id,
-            "tuic_session": live_tuic_session_for_pty(state, session_id),
-            "cwd": cwd,
-            "agent_type": agent_type,
-            "display_name": display_name,
-            "parent_session": parent_session,
-        }),
-    );
-}
-
 /// Wire a freshly spawned PTY into `AppState`: the session handle, its terminal
 /// alias, the spawn metrics, the output ring, the VT screen **at the geometry the
 /// PTY was actually opened with**, the idle clock, the grid-watch channel, and
@@ -178,6 +129,7 @@ pub(crate) fn register_pty_session(
     agent_type: Option<String>,
     requested_alias: Option<&str>,
     parent_session: Option<String>,
+    announce_on_desktop: bool,
 ) {
     let cwd = session.cwd.clone();
     let display_name = session.display_name.clone();
@@ -211,19 +163,37 @@ pub(crate) fn register_pty_session(
         .watch
         .insert(session_id.to_string(), crate::grid_watch::new_grid_watch());
 
-    // Broadcast to SSE/WebSocket consumers before the reader thread starts.
-    state.emit_pty_event(crate::state::AppEvent::SessionCreated {
-        session_id: session_id.to_string(),
-        tuic_session: live_tuic_session_for_pty(state, session_id),
-        cwd,
-        agent_type,
-        display_name,
-        parent_session,
-    });
-    // After `SessionCreated`: on the bus a consumer learns that a session exists
-    // before an event about it. That ordering holds on the bus only — the desktop
-    // `term-alias-assigned` window emit fires here, before either caller's desktop
-    // `session-created`, and the UI relies on `terminalsStore.applyAlias`
-    // retaining an alias for a session it has not bound yet.
+    // Announce before the reader thread starts, and before any other
+    // session-scoped announcement (the alias below): `SessionCreated` must be
+    // the first event a subscriber sees for a new id, on both transports.
+    //
+    // The desktop half is conditional on `announce_on_desktop`: MCP `agent
+    // action=spawn` (the one caller that passes `false` for a print-mode
+    // spawn) deliberately never shows a non-interactive, one-shot spawn as a
+    // desktop tab. The other callers (`spawn_pty_session`, the HTTP
+    // agent-spawn route) always pass `true`: previously each hand-wrote its
+    // own desktop emit, and each one drifted (dropped `cwd` or `agent_type`)
+    // in a different way.
+    if announce_on_desktop {
+        crate::pty::emit_session_created(
+            state,
+            session_id,
+            cwd,
+            agent_type,
+            display_name,
+            parent_session,
+        );
+    } else {
+        state.emit_pty_event(crate::state::AppEvent::SessionCreated {
+            session_id: session_id.to_string(),
+            tuic_session: live_tuic_session_for_pty(state, session_id),
+            cwd,
+            agent_type,
+            display_name,
+            parent_session,
+        });
+    }
+    // After `SessionCreated`, on both transports now that the desktop half of
+    // both rides `emit_dual`.
     state.assign_term_alias(session_id, requested_alias);
 }

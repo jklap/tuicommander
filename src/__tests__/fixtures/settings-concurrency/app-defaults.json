@@ -10,6 +10,7 @@
   "mcp_config_installed": false,
   "ide": "",
   "ego_executable": "",
+  "custom_pty_env": [],
   "ego_profile": "",
   "ai_chat_workspace": "",
   "ai_chat_sessions": {},

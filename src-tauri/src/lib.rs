@@ -102,9 +102,10 @@ mod build_sidecars;
 mod dictation;
 pub(crate) mod dir_watcher;
 pub(crate) mod ego_cli;
-pub(crate) mod frontend_liveness;
+pub(crate) mod event_wire;
 #[cfg(feature = "desktop")]
 mod finder_service;
+pub(crate) mod frontend_liveness;
 pub(crate) mod fs;
 pub(crate) mod generators;
 pub(crate) mod git;
@@ -184,6 +185,7 @@ mod native_keys;
 mod native_notification;
 #[cfg(feature = "desktop")]
 pub(crate) mod notification_sound;
+pub(crate) mod osc_title;
 #[cfg(feature = "desktop")]
 pub(crate) mod release_install;
 pub(crate) mod secrets;
@@ -267,11 +269,11 @@ mod build_graph_tests;
 #[cfg(test)]
 pub(crate) mod replay_oracle;
 #[cfg(feature = "desktop")]
+mod streamdock;
+#[cfg(feature = "desktop")]
 pub(crate) mod terminal_grid_commands;
 #[cfg(test)]
 pub(crate) mod test_support;
-#[cfg(feature = "desktop")]
-mod streamdock;
 pub(crate) use tuic_core::text_rank;
 mod safe_worktrees;
 pub(crate) mod themes;
@@ -3912,6 +3914,12 @@ const BACKGROUND_SERVICES: &[BackgroundService] = &[
     service("idle_close", RunsOn::Both, |s| idle_close::spawn(s.clone())),
     service("bot_sessions", RunsOn::Both, |s| {
         bots::runtime::spawn(s);
+    }),
+    // Strict-allowlist bus -> window forwarder (UpstreamStatusChanged only);
+    // everything else is dual-emitted at its call site.
+    #[cfg(feature = "desktop")]
+    service("desktop_event_bridge", RunsOn::DesktopOnly, |s| {
+        AppState::spawn_desktop_event_bridge(s.clone())
     }),
     service("acp_notice_pump", RunsOn::Both, |s| {
         AppState::spawn_acp_notice_pump(s.clone());

@@ -225,7 +225,7 @@ async fn op_reference_reaches_only_the_spawned_child_env() {
     if let Some(entry) = state.session_maps.sessions.get(&id) {
         let _ = entry.lock()._child.kill();
     }
-    crate::pty::cleanup_session(&id, &state);
+    crate::pty::cleanup_session(&id, &state, "closed");
     server.abort();
 
     assert_eq!(seen, VALUE, "the child env must hold the resolved value");

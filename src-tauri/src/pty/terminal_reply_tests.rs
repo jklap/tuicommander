@@ -65,7 +65,7 @@ print('\nCURSOR-RESULT:' + reply.hex())
         .lock()
         .read_last(4096);
     let output = String::from_utf8(output).unwrap();
-    cleanup_session(sid, &state);
+    cleanup_session(sid, &state, "closed");
     assert!(
         output.contains("CURSOR-RESULT:1b5b3f30751b5b3f36631b5b313b3152"),
         "queued replies missing or reordered: {output:?}"
@@ -160,7 +160,7 @@ print('\nKITTY-RESULT:' + pushed.hex() + ':' + popped.hex())
         .lock()
         .read_last(4096);
     let output = String::from_utf8(output).unwrap();
-    cleanup_session(sid, &state);
+    cleanup_session(sid, &state, "closed");
     // CSI ? 5 u while flags 5 are pushed, CSI ? 0 u after the pop.
     assert!(
         output.contains("KITTY-RESULT:1b5b3f3575:1b5b3f3075"),
@@ -209,7 +209,7 @@ print('\nDA1-RESULT:' + reply.hex())
         }
     }).await.expect("PTY child did not finish its bounded reply read");
     crate::pty_capture::set_enabled(false, None, dir.clone());
-    cleanup_session(sid, &state);
+    cleanup_session(sid, &state, "closed");
 
     let records =
         crate::pty_capture::decode(&std::fs::read(dir.join(format!("{sid}.tcap"))).unwrap())

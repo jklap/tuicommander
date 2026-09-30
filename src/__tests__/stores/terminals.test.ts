@@ -456,13 +456,15 @@ describe("terminalsStore", () => {
 					rpc.mock.calls.filter(([command]) => command === "set_session_visible").map(([, args]) => args);
 				store.setActive(a);
 				store.setActive(b);
+				// viewerId: this client's own id (per-viewer visibility, B.8).
+				const viewer = { viewerId: expect.any(String) };
 				expect(visible()).toEqual([
-					{ sessionId: "sess-a", visible: true },
-					{ sessionId: "sess-a", visible: false },
-					{ sessionId: "sess-b", visible: true },
+					{ sessionId: "sess-a", visible: true, ...viewer },
+					{ sessionId: "sess-a", visible: false, ...viewer },
+					{ sessionId: "sess-b", visible: true, ...viewer },
 				]);
 				store.setActive(bare);
-				expect(visible().slice(3)).toEqual([{ sessionId: "sess-b", visible: false }]);
+				expect(visible().slice(3)).toEqual([{ sessionId: "sess-b", visible: false, ...viewer }]);
 			});
 			vi.doUnmock("../../transport");
 		});

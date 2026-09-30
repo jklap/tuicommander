@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { terminalsStore } from "../../stores/terminals";
-import { handleIntentEvent, shouldApplyIntentTitle, shouldApplyOscTitle } from "./intentTitle";
+import { handleIntentEvent, shouldApplyIntentTitle } from "./intentTitle";
 
 describe("shouldApplyIntentTitle", () => {
 	const base = { title: "Writing tests", globalEnabled: true, perAgentEnabled: true, nameIsCustom: false };
@@ -30,34 +30,10 @@ describe("shouldApplyIntentTitle", () => {
 
 // An orchestrator names a spawned agent so the user can tell its tabs apart.
 // Claude Code publishes its own session title over OSC 0/2 ("main-wise-beacon"),
-// which used to replace that name — and, persisted through set_session_name,
-// replace it for good. The agent's `intent:` title and a user rename still win.
+// which used to replace that name. The OSC side of that precedence now lives in
+// the backend (`osc_title.rs`'s `should_skip`, tested there); the intent title
+// and a user rename still win on this side.
 describe("spawn name precedence", () => {
-	const osc = {
-		nameIsCustom: false,
-		nameFromSpawn: false,
-		launchTitlePending: false,
-		agentIntent: null,
-		intentTabTitle: true,
-	};
-
-	it("lets an OSC title replace a default name", () => {
-		expect(shouldApplyOscTitle(osc)).toBe(true);
-	});
-
-	it("never lets an OSC title replace a spawn name", () => {
-		expect(shouldApplyOscTitle({ ...osc, nameFromSpawn: true })).toBe(false);
-	});
-
-	it("never lets an OSC title replace a user rename", () => {
-		expect(shouldApplyOscTitle({ ...osc, nameIsCustom: true })).toBe(false);
-	});
-
-	it("lets an intent title hold the name against OSC only while intent titles are enabled", () => {
-		expect(shouldApplyOscTitle({ ...osc, agentIntent: "Fixing" })).toBe(false);
-		expect(shouldApplyOscTitle({ ...osc, agentIntent: "Fixing", intentTabTitle: false })).toBe(true);
-	});
-
 	describe("through the store", () => {
 		beforeEach(() => {
 			for (const id of terminalsStore.getIds()) terminalsStore.remove(id);
@@ -65,7 +41,7 @@ describe("spawn name precedence", () => {
 
 		function addMenuLaunch() {
 			return terminalsStore.add({
-				sessionId: null,
+				sessionId: "sess-menu",
 				fontSize: 14,
 				name: "Claude Code",
 				cwd: null,
@@ -75,7 +51,11 @@ describe("spawn name precedence", () => {
 		}
 
 		function allowsOscTitle(id: string) {
-			return shouldApplyOscTitle({ ...terminalsStore.get(id)!, intentTabTitle: true });
+			const before = terminalsStore.get(id)!.name;
+			terminalsStore.applyBackendRename("sess-menu", "osc title", false);
+			const applied = terminalsStore.get(id)!.name === "osc title";
+			terminalsStore.update(id, { name: before });
+			return applied;
 		}
 
 		// Catches: menu launch protection remains permanent after the agent becomes ready.
@@ -108,15 +88,6 @@ describe("spawn name precedence", () => {
 			expect(allowsOscTitle(id)).toBe(false);
 			terminalsStore.update(id, { shellState: "exited" });
 			expect(allowsOscTitle(id)).toBe(true);
-		});
-
-		// Catches: releasing ordinary menu names also releases permanent explicit spawn names.
-		it("keeps an explicit spawn name protected after agent readiness and shell return", () => {
-			const id = addMenuLaunch();
-			terminalsStore.update(id, { name: "reviewer", nameFromSpawn: true });
-			terminalsStore.update(id, { agentState: "idle", shellState: "busy" });
-			terminalsStore.update(id, { shellState: "idle" });
-			expect(allowsOscTitle(id)).toBe(false);
 		});
 
 		it("an intent title still refines a spawn name", () => {

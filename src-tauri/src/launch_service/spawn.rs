@@ -10,8 +10,6 @@ use parking_lot::Mutex;
 use portable_pty::{CommandBuilder, PtySize};
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
-#[cfg(feature = "desktop")]
-use tauri::Emitter;
 use uuid::Uuid;
 
 /// Build the full prompt for a spawned agent.
@@ -1234,10 +1232,15 @@ pub(crate) fn spawn_with_identity(
     // bus event, SSE arm and desktop emit; until then the tag shows only
     // after a reload for a caller that spawns before it registers.
     let published_parent = spawn_parent.clone().filter(|p| !is_pending_parent(p));
+    // A print-mode (non-interactive, one-shot) spawn deliberately never
+    // shows up as a desktop tab — read before `register_pty_session` so that
+    // suppression can be passed through instead of hand-duplicated here.
+    let print_mode = request.print_mode;
     // Buffers, alias, metrics, grid watch and the session-created
     // broadcast, sharing one helper with session::spawn_pty_session so the
     // VT screen can only ever be built at the geometry the PTY was opened
-    // with.
+    // with. The bus half always fires; the desktop half is gated on
+    // `!print_mode` — see this helper's own doc comment.
     binding.disarm();
     crate::launch_service::session::register_pty_session(
         state,
@@ -1263,6 +1266,7 @@ pub(crate) fn spawn_with_identity(
         effective_agent_type.clone(),
         None,
         published_parent.clone(),
+        !print_mode,
     );
     if let Some(contract) = &engagement {
         contract.record(
@@ -1274,26 +1278,7 @@ pub(crate) fn spawn_with_identity(
         );
     }
     crate::prompt_receipt::adopt_mcp_instructions(state, &session_id);
-    let cwd_str = effective_cwd.clone();
 
-    #[cfg(feature = "desktop")]
-    {
-        let print_mode = request.print_mode;
-        let app_handle = state.app_handle.read().clone();
-        if !print_mode && let Some(ref app) = app_handle {
-            crate::launch_service::session::emit_native_agent_session_created(
-                |event, payload| {
-                    let _ = app.emit(event, payload);
-                },
-                state,
-                &session_id,
-                cwd_str.as_deref(),
-                effective_agent_type.as_deref(),
-                requested_name.as_deref(),
-                published_parent.as_deref(),
-            );
-        }
-    }
     state.set_pty_description(&session_id, pty_description);
     // Workflow launches reach this spawn too: one first-run policy.
     state.managed_first_run.insert(

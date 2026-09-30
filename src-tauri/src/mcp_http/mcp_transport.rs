@@ -150,7 +150,9 @@ use super::mcp_transport_peer::{apply_initialize_identity, identity_from_client_
 #[cfg(test)]
 use crate::launch_service::identity::task_owner_identity;
 
+pub(crate) use super::mcp_transport_session_agent::SHELL_READINESS_TIMEOUT_MS;
 pub(crate) use super::mcp_transport_session_agent::close_idle_managed_session;
+pub(crate) use super::mcp_transport_session_agent::wait_for_shell_idle;
 
 use super::mcp_transport_session_agent::handle_agent_unified_with_parent_cwd;
 use super::mcp_transport_session_agent::handle_session;
@@ -1582,7 +1584,7 @@ pub(super) async fn mcp_post(
                         args,
                         session_id_str.as_deref(),
                         managed_parent_cwd.as_deref(),
-                    request_meta_client_name(&body),
+                        request_meta_client_name(&body),
                     ))
                     .await;
                     let is_error = tool_result_is_error(&result);

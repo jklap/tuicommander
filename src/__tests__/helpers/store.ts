@@ -17,6 +17,7 @@ export function makeTerminal(
 		parentSession: string | null;
 		isRemote: boolean;
 		connectionId: string;
+		launchTitlePending: boolean;
 	}> = {},
 ) {
 	return {

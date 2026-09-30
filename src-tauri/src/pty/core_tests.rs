@@ -432,6 +432,106 @@ async fn a_session_owns_its_pending_scroll_entry_from_the_start() {
     );
 }
 
+/// `take_pending_scroll` is the frame ticker's ONLY consumer of `pending_scroll`
+/// — its swap-to-`-1` is what makes "latest wins" true (see its own doc
+/// comment) and is exactly the contract the alt-screen-transition fix above
+/// relies on staying intact. Had zero direct test coverage before this —
+/// closing that gap alongside the alt-screen fix rather than leaving this
+/// closely-related piece of the same mechanism untested.
+#[test]
+fn take_pending_scroll_consumes_the_target_exactly_once() {
+    let state = crate::state::tests_support::make_test_app_state();
+    let sid = "take-pending-scroll";
+    state
+        .grid
+        .pending_scroll
+        .insert(sid.to_string(), Arc::new(AtomicI64::new(-1)));
+
+    assert_eq!(
+        take_pending_scroll(&state, sid),
+        None,
+        "the -1 sentinel means nothing is pending"
+    );
+
+    state
+        .grid
+        .pending_scroll
+        .get(sid)
+        .unwrap()
+        .store(17, Ordering::Relaxed);
+    assert_eq!(take_pending_scroll(&state, sid), Some(17));
+    assert_eq!(
+        take_pending_scroll(&state, sid),
+        None,
+        "a target is applied at most once — the swap must reset the slot to -1"
+    );
+}
+
+#[test]
+fn take_pending_scroll_returns_none_for_an_unknown_session() {
+    let state = crate::state::tests_support::make_test_app_state();
+    assert_eq!(take_pending_scroll(&state, "does-not-exist"), None);
+}
+
+/// Regression test for the alt-screen `pending_scroll` race fixed in
+/// `c4f3875a6`: a wheel/scrollbar target computed against the OLD grid must
+/// be discarded, not replayed against the NEW one, when `swap_alt()` runs in
+/// between (entering/exiting an app's alternate screen — e.g. launching or
+/// quitting Claude Code). `clear_pending_scroll_on_alt_screen_transition`'s
+/// own unit tests (`pending_scroll_alt_screen_tests`, below `take_pending_scroll`)
+/// cover that extracted helper in isolation; THIS drives the real
+/// `ChunkProcessor::process_chunk` end-to-end, so a wiring bug at its call
+/// site (wrong variable passed, `last_grid_alt_screen` never threaded) would
+/// be caught too — the exact "caller coverage" gap a pure unit test on the
+/// helper alone would miss.
+#[test]
+fn process_chunk_clears_stale_pending_scroll_across_a_real_alt_screen_swap() {
+    let state = crate::state::tests_support::make_test_app_state();
+    let sid = "alt-screen-scroll-race";
+    state.grid.vt_log_buffers.insert(
+        sid.to_string(),
+        Mutex::new(crate::state::VtLogBuffer::new(24, 80, 1000)),
+    );
+    state
+        .grid
+        .pending_scroll
+        .insert(sid.to_string(), Arc::new(AtomicI64::new(-1)));
+    let silence = Arc::new(Mutex::new(SilenceState::new()));
+    let mut processor = ChunkProcessor::new(None, None);
+    let pending = || state.grid.pending_scroll.get(sid).unwrap();
+
+    // A gesture computed against the primary screen, still in flight when
+    // Claude Code launches (entering the alternate screen).
+    pending().store(42, Ordering::Relaxed);
+    processor.process_chunk("\x1b[?1049h", &silence, sid, &state);
+    assert_eq!(
+        pending().load(Ordering::Relaxed),
+        -1,
+        "a stale scroll target from before an alt-screen swap must be discarded, \
+         not replayed against the new grid"
+    );
+
+    // Same on the way back out (quitting Claude Code, exiting the alternate
+    // screen) — the transition direction must not matter.
+    pending().store(7, Ordering::Relaxed);
+    processor.process_chunk("\x1b[?1049l", &silence, sid, &state);
+    assert_eq!(
+        pending().load(Ordering::Relaxed),
+        -1,
+        "a stale scroll target from before an alt-screen exit must be discarded too"
+    );
+
+    // Negative control: an ordinary chunk with no alt-screen transition must
+    // leave a legitimately still-pending target alone.
+    pending().store(55, Ordering::Relaxed);
+    processor.process_chunk("just some output\r\n", &silence, sid, &state);
+    assert_eq!(
+        pending().load(Ordering::Relaxed),
+        55,
+        "a chunk with no alt-screen transition must not touch pending_scroll"
+    );
+}
+
 #[test]
 fn grid_send_min_interval_policy() {
     // Short burst, no typing → no floor: full-speed for low latency.
@@ -7987,6 +8087,7 @@ fn tuic_osc_state_unknown_verb_ignored() {
     );
 }
 
+#[test]
 fn heuristic_synthesizes_block_when_no_tuic_state_integration() {
     let state = crate::state::tests_support::make_test_app_state();
     let session_id = "test-heuristic-active";
@@ -8410,6 +8511,32 @@ fn tuic_state_unknown_yields_no_awaiting_event() {
     assert!(
         tuic_state_awaiting_event("thinking", 0, None, None, false).is_none(),
         "unknown verb must push no awaiting event"
+    );
+}
+
+/// Neither existing `build_shell_command` test asserts the `-l` (login shell)
+/// flag or any env var — both would pass unnoticed if `inject_unix_terminal_env`
+/// or the unconditional `-l` append were ever dropped from this function.
+#[cfg(not(windows))]
+#[test]
+fn build_shell_command_appends_login_flag_on_unix() {
+    let cmd = super::build_shell_command("/bin/zsh");
+    let argv = cmd.as_unix_command_line().unwrap();
+    assert!(
+        argv.split_whitespace().any(|token| token == "-l"),
+        "build_shell_command must append -l (login shell) on unix: {argv}"
+    );
+}
+
+#[cfg(not(windows))]
+#[test]
+fn build_shell_command_applies_terminal_env() {
+    let cmd = super::build_shell_command("/bin/sh");
+    assert_eq!(
+        cmd.get_env("TERM_PROGRAM")
+            .map(|v| v.to_string_lossy().to_string()),
+        Some("ghostty".to_string()),
+        "build_shell_command must call inject_unix_terminal_env"
     );
 }
 
@@ -11897,29 +12024,6 @@ fn shell_root_exec_into_another_shell_still_revokes_agent_identity() {
     assert!(probe.bytes.lock().unwrap().is_empty());
 }
 
-/// Catches a dropped OSC title or publication under the wrong session.
-#[test]
-fn osc_title_publication_delivers_parsed_title_for_the_session() {
-    let state = crate::state::tests_support::make_test_app_state();
-    let sid = "osc-title";
-    agent_session(&state, sid, SHELL_IDLE);
-    install_test_grid(&state, sid, 24, 80, 1000);
-    let silence = test_session_silence(&state, sid);
-    let mut processor = ChunkProcessor::new(None, None);
-    let mut events = state.event_bus.subscribe_shared();
-
-    processor.process_chunk("\x1b]0;Build status\x07", &silence, sid, &state);
-
-    let event = std::iter::from_fn(|| events.try_recv().ok())
-        .find(|item| matches!(&item.event, crate::state::AppEvent::PtyTitle { .. }))
-        .expect("expected a title on the shared bus");
-    let crate::state::AppEvent::PtyTitle { session_id, title } = &event.event else {
-        unreachable!("the matching event is a title");
-    };
-    assert_eq!(session_id, sid);
-    assert_eq!(title, "Build status");
-}
-
 /// Catches a watcher batch lost or altered on either shared-bus receive path.
 #[test]
 fn watcher_line_publication_preserves_payload_for_shared_and_owned_receivers() {
@@ -11983,27 +12087,40 @@ fn desktop_watcher_lines_emits_the_expected_event_and_payload() {
 }
 
 /// Catches: OSC titles only emit on AppHandle, leaving headless remote tabs named shell.
+///
+/// Retargeted from main's raw `PtyTitle` bus event (deleted when OSC-title
+/// policy moved to the backend, `osc_title.rs`): the parser path now publishes
+/// the cleaned name as `SessionRenamed` on the bus — the event a headless or
+/// remote client hears — and an OSC reset restores the captured base name.
+#[cfg(unix)]
 #[test]
 fn remote_title_parser_publishes_title_and_reset() {
     let state = crate::state::tests_support::make_test_app_state();
     let sid = "remote-title";
+    crate::state::tests_support::insert_dummy_session(&state, sid);
     agent_session(&state, sid, SHELL_IDLE);
+    assert!(state.set_session_display_name(sid, Some("shell".into()), false));
     install_test_grid(&state, sid, 24, 80, 1000);
     let silence = test_session_silence(&state, sid);
     let mut processor = ChunkProcessor::new(None, None);
     let mut events = state.event_bus.subscribe();
     processor.process_chunk("\x1b]0;Claude Code\x07", &silence, sid, &state);
     processor.process_chunk("\x1b]2;\x07", &silence, sid, &state);
-    let titles: Vec<_> = std::iter::from_fn(|| events.try_recv().ok())
+    let names: Vec<_> = std::iter::from_fn(|| events.try_recv().ok())
         .filter_map(|event| match event {
-            crate::state::AppEvent::PtyTitle { session_id, title } => {
+            crate::state::AppEvent::SessionRenamed {
+                session_id,
+                name,
+                is_custom,
+            } => {
                 assert_eq!(session_id, sid);
-                Some(title)
+                assert!(!is_custom, "an OSC title is never a custom rename");
+                Some(name)
             }
             _ => None,
         })
         .collect();
-    assert_eq!(titles, vec!["Claude Code", ""]);
+    assert_eq!(names, vec!["Claude Code", "shell"]);
 }
 
 #[cfg(unix)]

@@ -131,6 +131,7 @@ fn tray_status_counts_working_and_awaiting_from_session_state() {
     replay.event(&AppEvent::SessionClosed {
         session_id: "working".into(),
         reason: "test".into(),
+        agent_type: None,
     });
     hidden::enter_background(&state, &windows).unwrap();
     assert_eq!(&*windows.text.borrow(), "0 working · 1 awaiting");
