@@ -1,7 +1,7 @@
 import { type Component, createEffect, createSignal, lazy, on, Show, Suspense } from "solid-js";
 import { botsUi } from "../stores/botsUi";
 import { diffTabsStore } from "../stores/diffTabs";
-import { globalWorkspaceStore, MANUAL_SCOPE } from "../stores/globalWorkspace";
+import { globalWorkspaceStore } from "../stores/globalWorkspace";
 import { progressStore } from "../stores/progress";
 import { settingsStore } from "../stores/settings";
 import { storiesUi } from "../stores/storiesUi";
@@ -44,21 +44,9 @@ export interface PanelOrchestratorProps {
 	onReviewPr?: (repoPath: string, branchName: string, command: string) => void;
 }
 
-/**
- * Whether the hand-promoted, cross-repo global workspace is showing.
- *
- * A per-repo auto-consolidated workspace (#e767) has a single, well-defined
- * repo — `props.repoPath`/`fsRoot` still resolve correctly — so it must not
- * suppress these panels the way the manual, potentially cross-repo workspace
- * does.
- */
-function manualWorkspaceActive(): boolean {
-	return globalWorkspaceStore.isActive() && globalWorkspaceStore.getScope() === MANUAL_SCOPE;
-}
-
 export const PanelOrchestrator: Component<PanelOrchestratorProps> = (props) => {
-	const filesVisible = () => uiStore.state.fileBrowserPanelVisible && !manualWorkspaceActive();
-	const gitVisible = () => uiStore.state.gitPanelVisible && !manualWorkspaceActive();
+	const filesVisible = () => uiStore.state.fileBrowserPanelVisible && !globalWorkspaceStore.isManualWorkspaceActive();
+	const gitVisible = () => uiStore.state.gitPanelVisible && !globalWorkspaceStore.isManualWorkspaceActive();
 	const [retainFiles, setRetainFiles] = createSignal(false);
 	const [retainGit, setRetainGit] = createSignal(false);
 	let fileView: FileBrowserView | undefined;
