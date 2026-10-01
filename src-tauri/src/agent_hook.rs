@@ -33,10 +33,10 @@
 //! hooks haven't been verified to send `hook_event_name` in the same shape.
 //!
 //! **Receipts.** A spec that forwards a raw-stdin receipt (`claude-hook`,
-//! `grok-hook`, `codex-tool`, see [`Receipt`]) is generated as the
-//! self-contained shell command (receipt frames, then its `wire`) on every
-//! build: the sidecar does not forward receipts yet, so those entries keep the
-//! shell receipt and carry no metadata scrapes.
+//! `grok-hook`, `codex-tool`, see [`Receipt`]) runs the sidecar with
+//! `--receipt <kind>` on desktop builds: it forwards the raw stdin as the
+//! receipt frames, then its `wire` (plus the metadata scrapes). Builds without
+//! the sidecar generate the self-contained shell receipt command instead.
 //!
 //! **Builds without the sidecar.** Only desktop builds bundle `tuic-hook`
 //! (`tauri.conf.json` `externalBin`, refreshed by `hook_binary`). The
@@ -146,6 +146,19 @@ enum Receipt {
     CodexTool,
 }
 
+impl Receipt {
+    /// The `tuic-hook --receipt <kind>` argument.
+    #[cfg_attr(not(feature = "desktop"), allow(dead_code))]
+    const fn kind(self) -> Option<&'static str> {
+        match self {
+            Self::None => None,
+            Self::Claude => Some("claude"),
+            Self::Grok => Some("grok"),
+            Self::CodexTool => Some("codex-tool"),
+        }
+    }
+}
+
 /// One hook registration and its wire contract (see the module doc).
 struct HookSpec {
     event: &'static str,
@@ -157,6 +170,7 @@ struct HookSpec {
     args: &'static [&'static str],
     /// The exact `(verb, payload)` sequence this fire emits for a payload
     /// carrying only `hook_event_name` — `toolfail` always first.
+    #[cfg_attr(all(feature = "desktop", not(test)), allow(dead_code))]
     wire: &'static [(&'static str, &'static str)],
     /// Codex identity: the fire also forwards its raw stdin as a
     /// `codex-session=<TUIC_SESSION>:<base64>` frame ahead of `wire`
@@ -255,7 +269,7 @@ const NO_WIRE: &[(&str, &str)] = &[];
 /// receipt carries it here too — `UserPromptSubmit`, `PreToolUse`,
 /// `PermissionRequest`, `PostToolUse`, `PostToolUseFailure`, `Elicitation`,
 /// `ElicitationResult` and the `permission_prompt` `Notification`. Those
-/// entries are generated as the shell receipt command (see the module doc).
+/// entries pass `--receipt claude` to the sidecar (see the module doc).
 /// Every notification is also registered as a receipt-less spec, so the
 /// sidecar scrapes `notify`/`notifytype` ahead of `awaiting` and
 /// `pty.rs::notification_awaiting_outcome` classifies it (an idle-timer
@@ -278,7 +292,7 @@ const CLAUDE_HOOKS: &[HookSpec] = &[
     receipt_spec("PermissionRequest", "", DERIVED, NO_WIRE, Receipt::Claude),
     // Receipt only, like main: a tool finishing says nothing the receipt does not,
     // and a derived `busy` would override a permission wait it records.
-    receipt_spec("PostToolUse", "", DERIVED, NO_WIRE, Receipt::Claude),
+    receipt_spec("PostToolUse", "", &["--no-state"], NO_WIRE, Receipt::Claude),
     receipt_spec("Elicitation", "", DERIVED, AWAITING, Receipt::Claude),
     receipt_spec("ElicitationResult", "", DERIVED, BUSY, Receipt::Claude),
     receipt_spec(
@@ -288,10 +302,12 @@ const CLAUDE_HOOKS: &[HookSpec] = &[
         &[("toolfail", "1")],
         Receipt::Claude,
     ),
+    // Receipt only, like main: the receipt records the permission wait, so a
+    // derived `awaiting` here would duplicate it.
     receipt_spec(
         "Notification",
         "permission_prompt",
-        DERIVED,
+        &["--no-state"],
         NO_WIRE,
         Receipt::Claude,
     ),
@@ -392,11 +408,13 @@ fn tuic_hook_binary_path() -> String {
 /// binary path is double-quoted because `<config_dir>` on macOS contains a
 /// literal space (`Application Support`).
 #[cfg(feature = "desktop")]
-fn hook_binary_command(codex_session: bool, args: &[&str]) -> String {
+fn hook_binary_command(codex_session: bool, receipt: Receipt, args: &[&str]) -> String {
     let path = tuic_hook_binary_path();
+    let receipt_args = receipt.kind().map(|kind| ["--receipt", kind]);
     let arg_str = codex_session
         .then_some("--codex-session")
         .into_iter()
+        .chain(receipt_args.into_iter().flatten())
         .chain(args.iter().copied())
         .collect::<Vec<_>>()
         .join(" ");
@@ -474,6 +492,7 @@ fn claude_hook_command(state: Option<&str>) -> String {
 
 /// The receipt frames of `claude_hook_command` followed by `coarse` (already
 /// `printf`-escaped frames, `toolfail` first), for specs that carry a wire.
+#[cfg_attr(all(feature = "desktop", not(test)), allow(dead_code))]
 fn claude_receipt_command(coarse: &str) -> String {
     hook_shell(
         &format!(
@@ -487,6 +506,7 @@ fn claude_receipt_command(coarse: &str) -> String {
 
 /// Carry native ids together so delayed cancellation and parallel tools cannot
 /// settle another request. Rust decodes only lifecycle metadata for consumers.
+#[cfg_attr(all(feature = "desktop", not(test)), allow(dead_code))]
 fn grok_hook_command() -> String {
     hook_shell(
         r#"__p=$(base64 | tr -d '\r\n');__f=$(printf '\033]7770;grok-hook=%s:%s\033\\' "$TUIC_SESSION" "$__p")"#,
@@ -497,6 +517,7 @@ fn grok_hook_command() -> String {
 /// Codex native SessionStart/UserPromptSubmit stdin carries the exact thread id,
 /// rollout path and cwd (recorded with 0.162.1). Reuse the guarded OSC channel;
 /// older/untrusted hooks simply leave Chat unavailable.
+#[cfg_attr(all(feature = "desktop", not(test)), allow(dead_code))]
 fn codex_identity_command(state: &str) -> String {
     hook_shell(
         &format!(
@@ -507,6 +528,7 @@ fn codex_identity_command(state: &str) -> String {
 }
 
 /// Preserve native session/turn/tool ids without putting JSON delimiters on the OSC wire.
+#[cfg_attr(all(feature = "desktop", not(test)), allow(dead_code))]
 fn codex_tool_command() -> String {
     hook_shell(
         r#"__p=$(base64 | tr -d '\r\n');__f=$(printf '\033]7770;codex-tool=%s:%s\033\\' "$TUIC_SESSION" "$__p")"#,
@@ -518,6 +540,7 @@ fn codex_tool_command() -> String {
 /// the frames of its `wire` (`toolfail` first, because the `state=idle` it may
 /// accompany reads-and-clears the turn's failure flag), posted to the local
 /// socket with the tty as fallback.
+#[cfg(any(test, not(feature = "desktop")))]
 fn shell_hook_command(wire: &[(&str, &str)]) -> String {
     hook_shell(
         &format!("__f=$(printf '{}')", wire_frames(wire)),
@@ -526,6 +549,7 @@ fn shell_hook_command(wire: &[(&str, &str)]) -> String {
 }
 
 /// `wire` as `printf`-escaped OSC 7770 frames, `toolfail` before everything else.
+#[cfg(any(test, not(feature = "desktop")))]
 fn wire_frames(wire: &[(&str, &str)]) -> String {
     use std::fmt::Write as _;
     let (toolfail, rest): (Vec<_>, Vec<_>) = wire.iter().partition(|(verb, _)| *verb == "toolfail");
@@ -539,9 +563,9 @@ fn wire_frames(wire: &[(&str, &str)]) -> String {
 }
 
 /// The generated command for one spec. Desktop builds run the `tuic-hook`
-/// sidecar, except for a receipt spec (the sidecar does not forward receipts
-/// yet), which keeps its shell command; builds without the sidecar always use
-/// the shell flavour.
+/// sidecar (a receipt spec passes `--receipt <kind>`, so the sidecar forwards
+/// the raw stdin ahead of the frames); builds without the sidecar use the
+/// shell flavour.
 ///
 /// `agent` scopes `tuic-hook`'s `hook_event_name` derivation lookup
 /// (`crates/tuic-hook/src/main.rs`'s `DERIVATIONS` + `find_derivation`): every
@@ -554,18 +578,20 @@ fn wire_frames(wire: &[(&str, &str)]) -> String {
 fn spec_command(agent: &str, spec: &HookSpec) -> String {
     #[cfg(feature = "desktop")]
     {
-        if spec.receipt == Receipt::None {
-            let args: Vec<&str> = ["--agent", agent]
-                .into_iter()
-                .chain(spec.args.iter().copied())
-                .collect();
-            return hook_binary_command(spec.codex_session, &args);
-        }
+        let args: Vec<&str> = ["--agent", agent]
+            .into_iter()
+            .chain(spec.args.iter().copied())
+            .collect();
+        hook_binary_command(spec.codex_session, spec.receipt, &args)
     }
-    shell_spec_command(spec)
+    #[cfg(not(feature = "desktop"))]
+    {
+        shell_spec_command(spec)
+    }
 }
 
 /// The shell flavour of a whole spec: its receipt, then its frames.
+#[cfg(any(test, not(feature = "desktop")))]
 fn shell_spec_command(spec: &HookSpec) -> String {
     match spec.receipt {
         Receipt::Claude => claude_receipt_command(&wire_frames(spec.wire)),
@@ -810,9 +836,12 @@ mod tests {
             // payload carries them, and pty.rs::notification_awaiting_outcome decides
             // whether this awaiting badges (see the real-binary wire test below).
             ("claude", "Notification", "", &[("state", "awaiting")]),
-            // `bgtasks` (raw `background_tasks[].status`, comma-joined) precedes the
-            // state when the payload carries the field; pty.rs decides "still
-            // running" (declared_background_work). Same for StopFailure.
+            // `bgtasks` (raw `background_tasks[].status`, comma-joined) then
+            // `bgtasksummary` (distinct `type/status` pairs with `*N` counts)
+            // precede the state when the payload carries the field; pty.rs decides
+            // "still running" (declared_background_work). Same for StopFailure.
+            // Pinned on the real binary by
+            // `stop_with_background_tasks_writes_bgtasks_and_bgtasksummary_before_state_on_the_actual_wire`.
             ("claude", "Stop", "", &[("state", "idle")]),
             (
                 "claude",
@@ -894,18 +923,10 @@ mod tests {
     fn every_binary_command_scopes_derivation_to_its_agent() {
         for (agent, map) in all_maps() {
             for (event, matcher, cmd) in map {
-                // Receipt specs keep main's shell receipt (no sidecar, no
-                // derivation) until the sidecar forwards receipts (wip pick 64).
-                if ["claude-hook=", "grok-hook=", "codex-tool="]
-                    .iter()
-                    .any(|receipt| cmd.contains(receipt))
-                {
-                    continue;
-                }
-                // `--codex-session` (main's Codex identity frame) may precede it.
+                // `--codex-session` (Codex identity frame) and `--receipt <kind>` may
+                // precede it.
                 assert!(
-                    cmd.contains(&format!(r#""$B" --agent {agent}"#))
-                        || cmd.contains(&format!(r#""$B" --codex-session --agent {agent}"#)),
+                    cmd.contains(&format!(r#" --agent {agent}"#)) && cmd.contains(r#""$B" "#),
                     "{agent} ({event}, {matcher:?}) must pass --agent {agent}: {cmd}"
                 );
             }
@@ -1146,16 +1167,10 @@ mod tests {
                 .unwrap_or_else(|| panic!("no entry for ({event}, {matcher:?})"))
         }
 
-        /// Every receipt-less spec runs the sidecar; receipt specs keep the
-        /// shell receipt (see `receipt_specs_keep_the_shell_receipt`).
         #[test]
         fn every_command_invokes_the_tuic_hook_binary_only_if_executable() {
             for (agent, map) in all_maps() {
-                let specs = ALL_SPECS.iter().find(|(a, _)| *a == agent).unwrap().1;
-                for (spec, (event, _, cmd)) in specs.iter().zip(map) {
-                    if spec.receipt != Receipt::None {
-                        continue;
-                    }
+                for (event, _, cmd) in map {
                     assert!(
                         cmd.contains(r#"[ -x "$B" ]"#),
                         "{agent} {event}: must not attempt to invoke a missing/non-executable binary: {cmd}"
@@ -1175,25 +1190,18 @@ mod tests {
             assert!(cmd_of(&codex_hook_map(), "SessionStart", "").contains("--state busy"));
         }
 
-        /// The sidecar does not forward receipts yet, so a receipt spec keeps
-        /// main's shell receipt command on desktop builds too.
+        /// Receipt-only specs carry no state: the Rust side derives it from the
+        /// forwarded payload, so the argv is just the receipt kind.
         #[test]
-        fn receipt_specs_keep_the_shell_receipt() {
-            for (agent, specs) in ALL_SPECS {
-                for spec in specs.iter().filter(|s| s.receipt != Receipt::None) {
-                    assert_eq!(
-                        spec_command(agent, spec),
-                        shell_spec_command(spec),
-                        "{agent}"
-                    );
-                }
-            }
-            assert!(cmd_of(&grok_hook_map(), "UserPromptSubmit", "").contains("grok-hook="));
-            assert!(cmd_of(&codex_hook_map(), "PreToolUse", "").contains("codex-tool="));
-            assert!(cmd_of(&claude_hook_map(), "PermissionRequest", "").contains("claude-hook="));
+        fn receipt_specs_pass_their_receipt_kind() {
+            assert!(cmd_of(&grok_hook_map(), "UserPromptSubmit", "").contains("--receipt grok"));
+            assert!(cmd_of(&codex_hook_map(), "PreToolUse", "").contains("--receipt codex-tool"));
             assert!(
-                !cmd_of(&claude_hook_map(), "SessionStart", "").contains("claude-hook="),
-                "an event with no receipt must not send one"
+                cmd_of(&claude_hook_map(), "PermissionRequest", "").contains("--receipt claude")
+            );
+            assert!(
+                !cmd_of(&claude_hook_map(), "SessionStart", "").contains("--receipt"),
+                "an event with no receipt must not ask for one"
             );
         }
 
@@ -1256,12 +1264,15 @@ mod tests {
             .iter()
             .find(|(e, _, _)| *e == "PostToolUseFailure")
             .unwrap();
+        // The sidecar derives `toolfail` and forwards the receipt (pinned by the
+        // golden wire tests); the command only has to ask it for the receipt.
         assert!(
-            cmd.contains("toolfail="),
-            "must emit the toolfail verb: {cmd}"
+            spec.wire.contains(&("toolfail", "1")),
+            "must emit the toolfail verb: {:?}",
+            spec.wire
         );
         assert!(
-            cmd.contains("claude-hook="),
+            cmd.contains("--receipt claude"),
             "must keep the permission-ownership receipt: {cmd}"
         );
     }
@@ -1405,8 +1416,20 @@ mod tests {
         /// `session` toggles `TUIC_SESSION` (every hook command is a no-op
         /// without it). `path_override`, when set, replaces `PATH` for the
         /// child. `stdin` is piped verbatim, mirroring how Claude Code feeds
-        /// hook payloads.
+        /// hook payloads. Receipt frames are removed (see
+        /// [`strip_receipt_frames`]); [`run_raw`] keeps them.
         fn run(
+            cmd: &str,
+            session: bool,
+            path_override: Option<&str>,
+            stdin: Option<&[u8]>,
+        ) -> (i32, Vec<u8>) {
+            let (code, written) = run_raw(cmd, session, path_override, stdin);
+            (code, strip_receipt_frames(written))
+        }
+
+        /// [`run`] without removing the receipt frames.
+        fn run_raw(
             cmd: &str,
             session: bool,
             path_override: Option<&str>,
@@ -1460,12 +1483,36 @@ mod tests {
             (out.status.code().unwrap_or(-1), written)
         }
 
-        /// The sidecar command for a fully derived Claude fire. The Claude
-        /// receipt specs (`PostToolUseFailure`, …) keep their shell receipt for
-        /// now, so the binary's
-        /// derivation for those events is exercised directly.
+        /// The sidecar command for a fully derived Claude fire, without a
+        /// receipt, so the binary's derivation for the receipt events
+        /// (`PostToolUseFailure`, …) is exercised directly.
         fn derived_binary_command() -> String {
-            hook_binary_command(false, DERIVED)
+            hook_binary_command(false, Receipt::None, DERIVED)
+        }
+
+        /// The raw-stdin receipt frames (`claude-hook`, `grok-hook`, `codex-tool`)
+        /// a receipt spec sends ahead of its wire. They carry the hook's pid and
+        /// the whole payload, so the wire contract below is held against the rest
+        /// of the output, and the receipts have their own test.
+        fn strip_receipt_frames(bytes: Vec<u8>) -> Vec<u8> {
+            let text = String::from_utf8_lossy(&bytes).into_owned();
+            let mut out = String::new();
+            let mut rest = text.as_str();
+            while let Some(start) = rest.find("\u{1b}]7770;") {
+                out.push_str(&rest[..start]);
+                let frame = &rest[start..];
+                let end = frame.find("\u{1b}\\").map_or(frame.len(), |e| e + 2);
+                let one = &frame[..end];
+                let is_receipt = [";claude-hook=", ";grok-hook=", ";codex-tool="]
+                    .iter()
+                    .any(|verb| one.contains(verb));
+                if !is_receipt {
+                    out.push_str(one);
+                }
+                rest = &frame[end..];
+            }
+            out.push_str(rest);
+            out.into_bytes()
         }
 
         fn osc(verb: &str, payload: &str) -> Vec<u8> {
@@ -1479,8 +1526,8 @@ mod tests {
         /// no more, no less, `toolfail` first. agy/Codex get the same
         /// payload: their explicit `--state` must win over any derivation an
         /// event-name collision with Claude's table would otherwise apply.
-        /// Receipt specs keep the shell receipt (not the binary) for now and
-        /// are skipped; their shell flavour is pinned by the channel tests.
+        /// Receipt frames are stripped by [`run`]; they are pinned by
+        /// `receipt_specs_forward_the_payload_ahead_of_their_wire`.
         #[test]
         fn every_spec_emits_exactly_its_wire_contract() {
             let _binary = install_binary();
@@ -1495,9 +1542,6 @@ mod tests {
                 assert_eq!(map.len(), specs.len());
                 for (spec, (event, matcher, cmd)) in specs.iter().zip(map) {
                     assert_eq!((spec.event, spec.matcher), (event, matcher));
-                    if spec.receipt != Receipt::None {
-                        continue;
-                    }
                     let stdin = format!(r#"{{"hook_event_name":"{event}"}}"#);
                     let (_, written) = run(&cmd, true, None, Some(stdin.as_bytes()));
                     let mut expected: Vec<u8> = Vec::new();
@@ -1516,6 +1560,68 @@ mod tests {
                         String::from_utf8_lossy(&expected),
                         "{agent} ({event}, {matcher:?}) did not emit its wire contract"
                     );
+                }
+            }
+        }
+
+        /// A receipt spec sends the whole payload (base64) ahead of its wire, in
+        /// the frame shape each Rust consumer decodes; Claude's is closed by an
+        /// empty piece carrying the same owner (`<TUIC_SESSION>:<pid>`).
+        #[test]
+        fn receipt_specs_forward_the_payload_ahead_of_their_wire() {
+            use base64::Engine;
+            let _binary = install_binary();
+            for (agent, specs) in ALL_SPECS {
+                let map = match *agent {
+                    "claude" => claude_hook_map(),
+                    "agy" => agy_hook_map(),
+                    "grok" => grok_hook_map(),
+                    "codex" => codex_hook_map(),
+                    other => panic!("unhandled agent {other}"),
+                };
+                for (spec, (event, _, cmd)) in specs.iter().zip(map) {
+                    if spec.receipt == Receipt::None {
+                        continue;
+                    }
+                    let stdin = format!(r#"{{"hook_event_name":"{event}"}}"#);
+                    let encoded = base64::engine::general_purpose::STANDARD.encode(&stdin);
+                    let (_, written) = run_raw(&cmd, true, None, Some(stdin.as_bytes()));
+                    let text = String::from_utf8_lossy(&written).into_owned();
+                    let wire = spec
+                        .wire
+                        .iter()
+                        .fold(String::new(), |mut out, (verb, payload)| {
+                            use std::fmt::Write as _;
+                            let _ = write!(out, "\u{1b}]7770;{verb}={payload}\u{1b}\\");
+                            out
+                        });
+                    match spec.receipt {
+                        Receipt::Claude => {
+                            let first = "\u{1b}]7770;claude-hook=test-session:".to_string();
+                            assert!(text.starts_with(&first), "{agent} {event}: {text:?}");
+                            let body = &text[first.len()..];
+                            let (pid, rest) = body.split_once(':').expect("pid");
+                            assert!(pid.chars().all(|c| c.is_ascii_digit()), "{text:?}");
+                            let payload_frame = format!("{encoded}\u{1b}\\");
+                            assert!(
+                                rest.starts_with(&payload_frame),
+                                "{agent} {event}: {text:?}"
+                            );
+                            let closer = format!(
+                                "\u{1b}]7770;claude-hook=test-session:{pid}:\u{1b}\\{wire}"
+                            );
+                            assert_eq!(&rest[payload_frame.len()..], closer, "{agent} {event}");
+                        }
+                        Receipt::Grok => assert_eq!(
+                            text,
+                            format!("\u{1b}]7770;grok-hook=test-session:{encoded}\u{1b}\\{wire}")
+                        ),
+                        Receipt::CodexTool => assert_eq!(
+                            text,
+                            format!("\u{1b}]7770;codex-tool=test-session:{encoded}\u{1b}\\{wire}")
+                        ),
+                        Receipt::None => unreachable!(),
+                    }
                 }
             }
         }
@@ -1570,8 +1676,9 @@ mod tests {
             // found" from the agent's hook runner.
             let dir = TempDir::new().unwrap();
             let _guard = crate::config::set_config_dir_override(dir.path().to_path_buf());
-            // Only the sidecar entries: a shell receipt entry would resolve the
-            // test runner's own tty instead of the redirected one.
+            // Only the sidecar entries (all of them on a desktop build): a
+            // shell entry would resolve the test runner's own tty instead of
+            // the redirected one.
             for (_, _, cmd) in claude_hook_map()
                 .into_iter()
                 .filter(|(_, _, cmd)| cmd.contains(r#"[ -x "$B" ]"#))
@@ -1601,6 +1708,106 @@ mod tests {
                 written, expected,
                 "toolfail must be the first bytes on the wire, before state=idle"
             );
+        }
+
+        /// The scrape half of the Stop/StopFailure wire contract: when the
+        /// payload carries `background_tasks`, the real binary writes `bgtasks`
+        /// (statuses only, for older receivers) and then `bgtasksummary`
+        /// (`type/status` pairs with counts, so pty.rs can tell an idle Agent
+        /// Teams teammate from real background work), both before `state`
+        /// (after `toolfail` on StopFailure). The other spec'd events never
+        /// emit either verb, even with the field present.
+        #[test]
+        fn stop_with_background_tasks_writes_bgtasks_and_bgtasksummary_before_state_on_the_actual_wire()
+         {
+            let _binary = install_binary();
+            let map = claude_hook_map();
+            let tasks = r#"[{"type":"teammate","status":"running"},{"type":"shell","status":"completed"},{"type":"teammate","status":"running"}]"#;
+            let cmd_for = |event: &str| {
+                map.iter()
+                    .find(|(e, m, _)| *e == event && m.is_empty())
+                    .unwrap_or_else(|| panic!("{event} entry present"))
+                    .2
+                    .clone()
+            };
+
+            let stdin = format!(r#"{{"hook_event_name":"Stop","background_tasks":{tasks}}}"#);
+            let (code, written) = run(&cmd_for("Stop"), true, None, Some(stdin.as_bytes()));
+            assert_eq!(code, 0);
+            let expected = [
+                osc("bgtasks", "running%2Ccompleted%2Crunning"),
+                osc(
+                    "bgtasksummary",
+                    "teammate%2Frunning%2A2%2Cshell%2Fcompleted",
+                ),
+                osc("state", "idle"),
+            ]
+            .concat();
+            assert_eq!(
+                String::from_utf8_lossy(&written),
+                String::from_utf8_lossy(&expected)
+            );
+
+            let stdin =
+                format!(r#"{{"hook_event_name":"StopFailure","background_tasks":{tasks}}}"#);
+            let (code, written) = run(&cmd_for("StopFailure"), true, None, Some(stdin.as_bytes()));
+            assert_eq!(code, 0);
+            let expected = [
+                osc("toolfail", "1"),
+                osc("bgtasks", "running%2Ccompleted%2Crunning"),
+                osc(
+                    "bgtasksummary",
+                    "teammate%2Frunning%2A2%2Cshell%2Fcompleted",
+                ),
+                osc("state", "idle"),
+            ]
+            .concat();
+            assert_eq!(
+                String::from_utf8_lossy(&written),
+                String::from_utf8_lossy(&expected)
+            );
+
+            // An empty array is a real "nothing outstanding" observation: both
+            // verbs still emit, with empty payloads.
+            let (_, written) = run(
+                &cmd_for("Stop"),
+                true,
+                None,
+                Some(br#"{"hook_event_name":"Stop","background_tasks":[]}"#),
+            );
+            assert_eq!(
+                written,
+                [
+                    osc("bgtasks", ""),
+                    osc("bgtasksummary", ""),
+                    osc("state", "idle")
+                ]
+                .concat()
+            );
+
+            for spec in ALL_SPECS
+                .iter()
+                .filter(|(agent, _)| *agent == "claude")
+                .flat_map(|(_, specs)| specs.iter())
+                .filter(|s| s.event != "Stop" && s.event != "StopFailure")
+            {
+                let (_, _, cmd) = map
+                    .iter()
+                    .find(|(e, m, _)| *e == spec.event && *m == spec.matcher)
+                    .expect("map entry for spec");
+                let stdin = format!(
+                    r#"{{"hook_event_name":"{}","background_tasks":{tasks}}}"#,
+                    spec.event
+                );
+                let (_, written) = run(cmd, true, None, Some(stdin.as_bytes()));
+                let written = String::from_utf8_lossy(&written);
+                assert!(
+                    !written.contains("bgtasks=") && !written.contains("bgtasksummary="),
+                    "({}, {:?}) must not scrape background_tasks: {written:?}",
+                    spec.event,
+                    spec.matcher
+                );
+            }
         }
 
         #[test]
@@ -1978,10 +2185,11 @@ mod tests {
         fn claude_notification_still_scrapes_message_and_notification_type() {
             let _binary = install_binary();
             let map = claude_hook_map();
+            // The bare-matcher row: `permission_prompt` is receipt-only (`--no-state`).
             let (_, _, notification_cmd) = map
                 .iter()
-                .find(|(e, _, _)| *e == "Notification")
-                .expect("claude map must have a Notification entry");
+                .find(|(e, m, _)| *e == "Notification" && m.is_empty())
+                .expect("claude map must have a bare Notification entry");
 
             let stdin = br#"{"hook_event_name":"Notification","message":"hello","notification_type":"idle_prompt"}"#;
             let (_, written) = run(notification_cmd, true, None, Some(stdin));
