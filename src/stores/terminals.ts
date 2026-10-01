@@ -237,7 +237,7 @@ export interface TerminalData {
 	activeSubTasks: number; // Count of running sub-agents/background tasks from ›› status line
 	isRemote: boolean; // Runs on a configured remote connection, not merely created through HTTP/MCP
 	connectionId?: string | null; // Owning remote connection; absent for a local terminal
-	isExternallyCreated: boolean; // Created via HTTP/MCP; owns cleanup, tab decoration and completion policy
+	isExternallyCreated: boolean; // Backend is_remote: created by an agent (MCP/tmux-shim/raw HTTP), not by a human via the app or our own HTTP client; owns cleanup, tab decoration and completion policy
 	exactAgentSessionId?: string | null; // Live backend hook evidence, never restored from persistence
 	agentSessionId: string | null; // Discovered agent session ID for exact resume (claude, agy, codex, grok)
 	restoredIdentity?: boolean; // Saved terminal identity; not a newly minted root.
@@ -860,22 +860,6 @@ function createTerminalsStore() {
 			if (id) reportVisible(id, true);
 		},
 
-		/** Apply a name the backend already holds (OSC title, tmux, MCP) without
-		 *  echoing it back. A menu launch keeps its own title until the agent is
-		 *  ready: a title that arrives earlier is dropped, and the kept name is
-		 *  sent back so the backend does not keep the dropped one. */
-		applyBackendRename(id: string, name: string, isCustom: boolean): void {
-			const terminal = state.terminals[id];
-			if (!terminal) return;
-			if (terminal.launchTitlePending && !isCustom) {
-				if (name === terminal.name) return;
-				syncedNames.delete(id);
-				this.update(id, { name: terminal.name });
-				return;
-			}
-			this.update(id, { name, nameIsCustom: isCustom }, { echo: false });
-		},
-
 		/** Update terminal data. `{ echo: false }` suppresses the name/accent-color
 		 *  echo-back to the backend below, for a purely cosmetic local write (the
 		 *  auto-close countdown's "(5s)" suffix) that must never become the
@@ -950,9 +934,23 @@ function createTerminalsStore() {
 				setState("terminals", id, data);
 			});
 			// Sync display name and its origin so reconnect can distinguish a
-			// user-protected rename from a transient OSC/intent title. The
-			// `syncedNames` dedup also stops the backend's own `session-renamed`
-			// echo (tmux `select-pane -T`, OSC titles) from ping-ponging back.
+			// user-protected rename from a transient OSC/intent title.
+			//
+			// This echo is for FRONTEND-ORIGINATED renames only (TabBar's rename
+			// UI, ApplicationOverlays, intentTitle) — the backend's own
+			// `session-renamed`/`session-accent-color-changed` events must go
+			// through `applyBackendRename`/`applyBackendAccentColor` instead,
+			// which pass `{ echo: false }` specifically so they never reach here.
+			// Echoing a backend-pushed accent color is a real ping-pong: two
+			// backend writes racing (A then B) each look like a genuine change
+			// to whichever side receives them next, and `set_session_accent_color`
+			// re-emits every change — forever. `set_session_name` never emits
+			// (backend renames go through `rename_session_from_backend`), so a
+			// name echo cannot loop, but it is still a redundant round trip that
+			// can briefly write a stale name back over a newer one.
+			// The `syncedNames` dedup below is a second, independent guard
+			// against re-echoing a genuine no-op call — it does not by itself
+			// stop the race above.
 			const nextAccentColor = state.terminals[id]?.accentColor ?? null;
 			// `{ echo: false }` skips both echoes below entirely — for a write
 			// that must never round-trip to the backend regardless of whether it
@@ -1022,6 +1020,37 @@ function createTerminalsStore() {
 		/** Drop an alias retained for a session that closed before any tab bound it. */
 		forgetPendingAlias(sessionId: string): void {
 			pendingAliases.delete(sessionId);
+		},
+
+		/** Apply a `session-renamed` event straight from the backend. Never echoes
+		 *  back via `update()`'s `set_session_name` sync — a `session-renamed`
+		 *  payload IS the backend's authoritative state, so there's nothing to
+		 *  round-trip. See `update()`'s echo-guard comment for the ping-pong this
+		 *  prevents.
+		 *
+		 *  One exception: a menu launch keeps its own title until the agent is
+		 *  ready. An automatic title that arrives earlier is dropped, and the kept
+		 *  name is sent back so the backend does not hold on to the dropped one. */
+		applyBackendRename(sessionId: string, name: string, isCustom: boolean): void {
+			const termId = sessionToTerminal.get(sessionId);
+			if (!termId || !has(termId)) return;
+			const terminal = state.terminals[termId];
+			if (terminal.launchTitlePending && !isCustom) {
+				if (name === terminal.name) return;
+				syncedNames.delete(termId);
+				actions.update(termId, { name: terminal.name });
+				return;
+			}
+			actions.update(termId, { name, nameIsCustom: isCustom }, { echo: false });
+		},
+
+		/** Apply a `session-accent-color-changed` event straight from the backend.
+		 *  Same non-echoing shape as `applyBackendRename`, for the identical
+		 *  ping-pong reason — see `update()`'s echo-guard comment. */
+		applyBackendAccentColor(sessionId: string, color: string | null): void {
+			const termId = sessionToTerminal.get(sessionId);
+			if (!termId || !has(termId)) return;
+			actions.update(termId, { accentColor: color }, { echo: false });
 		},
 
 		/** Record the repo that owns this terminal (null = no registered repo does).

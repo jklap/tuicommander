@@ -133,6 +133,7 @@ pub(crate) fn register_pty_session(
 ) {
     let cwd = session.cwd.clone();
     let display_name = session.display_name.clone();
+    let is_remote = session.is_remote;
 
     state
         .session_maps
@@ -182,6 +183,7 @@ pub(crate) fn register_pty_session(
             agent_type,
             display_name,
             parent_session,
+            is_remote,
         );
     } else {
         state.emit_pty_event(crate::state::AppEvent::SessionCreated {
@@ -191,6 +193,7 @@ pub(crate) fn register_pty_session(
             agent_type,
             display_name,
             parent_session,
+            is_remote,
         });
     }
     // After `SessionCreated`, on both transports now that the desktop half of

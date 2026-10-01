@@ -90,6 +90,7 @@ fn agent_session(replay: &mut AccumulatorReplay, id: &str, agent: &str, awaiting
         agent_type: Some(agent.into()),
         display_name: None,
         parent_session: None,
+        is_remote: true,
     });
     let state = replay.state();
     state.session_maps.shell_states.insert(
