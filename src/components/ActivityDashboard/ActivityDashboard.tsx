@@ -5,6 +5,7 @@ import { automationsUi } from "../../stores/automations";
 import { globalWorkspaceStore } from "../../stores/globalWorkspace";
 import { registerModal } from "../../stores/modalStack";
 import { repositoriesStore } from "../../stores/repositories";
+import { stateExplainStore } from "../../stores/stateExplain";
 import { terminalsStore } from "../../stores/terminals";
 import { waitingItemsStore } from "../../stores/waitingItems";
 import { getSessionConnection } from "../../transportRuntime";
@@ -68,6 +69,7 @@ const SubTaskIcon: Component = () => (
 
 export type TerminalRow = {
 	id: string;
+	sessionId: string | null;
 	name: string;
 	project: string | null;
 	projectColor: string | undefined;
@@ -87,7 +89,6 @@ export type TerminalRow = {
 	lastError?: string | null;
 	canContinue?: boolean;
 	isBackground?: boolean;
-	sessionId?: string | null;
 	connectionId?: string | null;
 };
 
@@ -379,23 +380,40 @@ export const ActivityDashboard: Component<ActivityDashboardProps> = (props) => {
 												{terminalHealth(term)?.kind ?? term.status.label}
 											</span>
 											<span class={s.lastActivity}>{term.isWorking ? "" : formatRelativeTime(term.idleSince)}</span>
-											<Button
-												variant="ghost"
-												shape="icon"
-												aria-label={term.isPromoted ? "Remove from Global Workspace" : "Promote to Global Workspace"}
-												class={`${s.promoteBtn} ${term.isPromoted ? s.promoted : ""}`}
-												title={term.isPromoted ? "Remove from Global Workspace" : "Promote to Global Workspace"}
-												onClick={(e) => {
-													e.stopPropagation();
-													if (props.onPromote) {
-														props.onPromote(term.id);
-													} else {
-														globalWorkspaceStore.togglePromote(term.id);
-													}
-												}}
-											>
-												<GlobeIcon />
-											</Button>
+											<div class={s.rowActions}>
+												<Show when={term.sessionId}>
+													<Button
+														variant="ghost"
+														shape="icon"
+														aria-label="Explain why this session is in this state"
+														class={s.explainBtn}
+														title="Explain why this session is in this state"
+														onClick={(e) => {
+															e.stopPropagation();
+															stateExplainStore.open(term.id);
+														}}
+													>
+														?
+													</Button>
+												</Show>
+												<Button
+													variant="ghost"
+													shape="icon"
+													aria-label={term.isPromoted ? "Remove from Global Workspace" : "Promote to Global Workspace"}
+													class={`${s.promoteBtn} ${term.isPromoted ? s.promoted : ""}`}
+													title={term.isPromoted ? "Remove from Global Workspace" : "Promote to Global Workspace"}
+													onClick={(e) => {
+														e.stopPropagation();
+														if (props.onPromote) {
+															props.onPromote(term.id);
+														} else {
+															globalWorkspaceStore.togglePromote(term.id);
+														}
+													}}
+												>
+													<GlobeIcon />
+												</Button>
+											</div>
 										</div>
 										<Show when={term.subAgentTag || term.isBackground}>
 											<div class={s.continueRow}>

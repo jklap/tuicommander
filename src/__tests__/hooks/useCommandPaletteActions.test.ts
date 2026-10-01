@@ -62,7 +62,7 @@ vi.mock("../../stores/promptLibrary", () => ({
 	promptLibraryStore: { getSmartByPlacement: vi.fn(() => [mockPrompt]) },
 }));
 vi.mock("../../stores/repositories", () => ({ repositoriesStore: mockRepositories }));
-vi.mock("../../stores/terminals", () => ({ terminalsStore: mockTerminals }));
+vi.mock("../../stores/terminals", () => ({ terminalsStore: mockTerminals, registerBlockFoldingGate: vi.fn() }));
 vi.mock("../../invoke", () => ({
 	invoke: vi.fn().mockResolvedValue(undefined),
 	listen: vi.fn().mockResolvedValue(vi.fn()),

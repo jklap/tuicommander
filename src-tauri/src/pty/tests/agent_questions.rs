@@ -1617,6 +1617,18 @@ fn cleanup_session_clears_transient_session_maps() {
     state.session_maps.exit_codes.insert(sid.to_string(), 0);
     state
         .session_maps
+        .session_event_counts
+        .insert(sid.to_string(), AtomicU64::new(5));
+    state
+        .session_maps
+        .session_output_bytes
+        .insert(sid.to_string(), AtomicU64::new(1024));
+    state
+        .session_maps
+        .session_ws_lag
+        .insert(sid.to_string(), AtomicU64::new(3));
+    state
+        .session_maps
         .has_osc133_integration
         .insert(sid.to_string(), ());
     state
@@ -1640,6 +1652,12 @@ fn cleanup_session_clears_transient_session_maps() {
     assert!(!state.session_maps.last_output_ms.contains_key(sid));
     assert!(!state.session_maps.term_aliases.contains_key(sid));
     assert!(!state.session_maps.exit_codes.contains_key(sid));
+    assert!(
+        !state.session_maps.session_event_counts.contains_key(sid),
+        "must not leak a stale watchdog attribution counter past teardown"
+    );
+    assert!(!state.session_maps.session_output_bytes.contains_key(sid));
+    assert!(!state.session_maps.session_ws_lag.contains_key(sid));
     assert!(
         !state.session_maps.has_osc133_integration.contains_key(sid),
         "must not leak a permanent entry per session UUID"

@@ -2040,6 +2040,17 @@ pub(super) fn handle_debug_unified(
             "return window.__TUIC__.frameWorkload.dump('mcp-manual')",
         ),
         DebugAction::InvokeJs { script } => super::log_routes::eval_debug_script(state, &script),
+        DebugAction::ExplainState { session_id } => {
+            match crate::pty::explain_session_state_impl(state, &session_id) {
+                Some(explain) => serde_json::to_value(explain).unwrap_or_else(
+                    |_| serde_json::json!({"error": "failed to serialize explain payload"}),
+                ),
+                None => serde_json::json!({
+                    "error": "session not found",
+                    "session_id": session_id
+                }),
+            }
+        }
         DebugAction::Gateway { reset } => {
             crate::provider_gateway::stats::report(&state.gateway.gateway, reset.unwrap_or(false))
         }
@@ -2140,6 +2151,7 @@ pub(super) fn handle_debug_unified(
             "actions": {
                 "help": "This guide.",
                 "agent_detection": "Agent detection pipeline diagnostics. Optional session_id (omit for all sessions).",
+                "explain_state": "Why a session's status badge is what it is — evidence, decision trail, ladder rung. Required session_id.",
                 "logs": "App log entries (info/warn/error mirrored from JS). Params: level, source, limit (default 50).",
                 "sessions": "All PTY sessions with pid, cwd, foreground process info.",
                 "gateway": "Provider gateway per-caller counters, recent requests and per-bucket quota state. Optional reset=true starts a new window (buckets stay).",

@@ -121,7 +121,7 @@ fn read_only(name: &str, action: &str) -> bool {
             | ("settings", "describe" | "get")
             | (
                 "debug",
-                "logs" | "sessions" | "agent_detection" | "gateway" | "help"
+                "logs" | "sessions" | "agent_detection" | "explain_state" | "gateway" | "help"
             )
             | ("voice", "status" | "help")
             | ("plugin_dev_guide" | "search_tools" | "get_tool_schema", _)

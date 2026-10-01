@@ -25,6 +25,7 @@ import { RemoteRepoPicker } from "../RemoteRepoPicker";
 import { RenameBranchDialog } from "../RenameBranchDialog";
 import { RunCommandDialog } from "../RunCommandDialog";
 import type { SettingsContext, SettingsSearchTarget } from "../SettingsPanel";
+import { StateExplainHost } from "../StateExplainModal/StateExplainHost";
 import { UpdateProgressDialog } from "../UpdateProgressDialog";
 import { WhatsNewDialog } from "../WhatsNewDialog/WhatsNewDialog";
 import { WorkflowApprovalHost } from "../WorkflowDesigner/WorkflowApprovalHost";
@@ -300,6 +301,7 @@ export function ApplicationOverlays(props: ApplicationOverlaysProps) {
 			<McpConfirmHost />
 			<WorkflowApprovalHost />
 			<PtyOpenUrlHost />
+			<StateExplainHost />
 			<PromptDialog
 				visible={props.prompts.terminalRenameVisible()}
 				title="Terminal Title"

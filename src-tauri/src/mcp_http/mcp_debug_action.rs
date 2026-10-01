@@ -9,6 +9,10 @@ pub(super) enum DebugAction {
         /// PTY session UUID; omit for all sessions.
         session_id: Option<String>,
     },
+    ExplainState {
+        /// PTY session UUID.
+        session_id: String,
+    },
     Logs {
         /// Log level filter: debug, info, warn, error.
         level: Option<String>,

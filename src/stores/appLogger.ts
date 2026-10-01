@@ -70,7 +70,8 @@ export type AppLogSource =
 	| "editor"
 	| "outline"
 	| "references"
-	| "discussion";
+	| "discussion"
+	| "state-explain";
 
 export interface AppLogEntry {
 	id: number;
