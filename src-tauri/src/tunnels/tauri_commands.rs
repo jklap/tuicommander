@@ -14,26 +14,23 @@ pub(crate) fn list_tunnel_profiles(
 #[tauri::command]
 pub(crate) fn save_tunnel_profile(
     state: tauri::State<'_, Arc<AppState>>,
-    mut profile: serde_json::Value,
+    profile: serde_json::Value,
 ) -> Result<String, String> {
-    if profile
-        .get("id")
-        .and_then(|v| v.as_str())
-        .unwrap_or("")
-        .is_empty()
-    {
-        profile["id"] = serde_json::Value::String(uuid::Uuid::new_v4().to_string());
-    }
-    let profile: TunnelProfile = serde_json::from_value(profile).map_err(|e| e.to_string())?;
-    super::commands::save_profile(&state, profile)
+    super::commands::save_tunnel_profile_impl(&state, profile).map_err(|e| match e {
+        super::commands::SaveTunnelProfileError::Validation(msg) => msg,
+        super::commands::SaveTunnelProfileError::Storage(msg) => msg,
+    })
 }
 
 #[tauri::command]
 pub(crate) fn delete_tunnel_profile(
     state: tauri::State<'_, Arc<AppState>>,
     id: String,
-) -> Result<bool, String> {
-    super::commands::delete_profile(&state, &id)
+) -> Result<(), String> {
+    super::commands::delete_tunnel_profile_impl(&state, &id).map_err(|e| match e {
+        super::commands::DeleteTunnelProfileError::NotFound => "profile not found".to_string(),
+        super::commands::DeleteTunnelProfileError::Storage(msg) => msg,
+    })
 }
 
 #[tauri::command]
