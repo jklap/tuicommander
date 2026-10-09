@@ -11,7 +11,6 @@ import { settingsStore } from "../../stores/settings";
 import { reclaimParkedTerminal } from "../../stores/terminalOwnership";
 import { rowAnchoredBlocks, terminalsStore } from "../../stores/terminals";
 import { toastsStore } from "../../stores/toasts";
-import { uiStore } from "../../stores/ui";
 import { isTauri } from "../../transport";
 import { getSessionConnection } from "../../transportRuntime";
 import { findBlockAtViewport, findFoldTargetAtViewport, foldRange } from "../../utils/blockFold";
@@ -31,7 +30,7 @@ import { stripAnswerMarkers } from "../../utils/stripAnswerMarkers";
 import { escapeTerminalPath } from "../../utils/terminalPath";
 import { applyPinchFontDelta } from "../../utils/terminalZoom";
 import { formatElapsedShort } from "../../utils/time";
-import { aiChatDraft } from "../AIChatPanel/draft";
+import { askAiAboutText } from "../AIChatPanel/contextMenuActions";
 import { ContextMenu, createContextMenu } from "../ContextMenu/ContextMenu";
 import { AnswersPanel } from "./AnswersPanel";
 import { type AnswersTurn, newTurnCache, readAnswersHistory, readTurnRows, sameAnswersHistory } from "./answersTurn";
@@ -508,9 +507,9 @@ const CanvasTerminal: Component<CanvasTerminalProps> = (props) => {
 			},
 			// Main's AI Chat (ego over ACP) is bound to a repository, not this terminal,
 			// and connects lazily — so, like "Explain with AI", draft the text rather than send it.
+			// Refuses (with a toast) while AI Chat is disabled.
 			askAi: (text) => {
-				aiChatDraft.append(text);
-				uiStore.setAiChatPanelVisible(true);
+				askAiAboutText(text);
 			},
 			onBlockedUrl: (url) => {
 				toastsStore.add("Blocked URL", `Disallowed scheme: ${url.slice(0, 80)}`, "warn");
