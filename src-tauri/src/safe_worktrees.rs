@@ -220,6 +220,7 @@ pub(crate) async fn run(
                     script.as_deref(),
                     false,
                     Some(&choice.fingerprint),
+                    false,
                 )
                 .and_then(|outcome| {
                     outcome.ok_or_else(|| "Checkout is no longer safe to archive".into())

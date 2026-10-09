@@ -49,6 +49,7 @@ fn archive_checklist_removes_folder_keeping_branch_after_edited_squash() {
             None,
             false,
             true,
+            false,
         )
     };
 

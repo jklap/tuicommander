@@ -71,6 +71,8 @@ pub(super) enum RepoAction {
         delete_branch: Option<bool>,
         /// action=worktree_remove optional, default false. Override a locked worktree only after explicit user confirmation.
         override_lock: Option<bool>,
+        /// action=worktree_remove optional, default false. A worktree live sessions still work in is refused (worktree_busy:, live_sessions); set only after the user confirmed those sessions may be interrupted.
+        override_busy: Option<bool>,
         /// action=worktree_remove: lifecycle fingerprint shown at force confirmation. Removal refuses if the worktree changed.
         expected_fingerprint: Option<String>,
         /// Absolute path to git repository (required for worktree_list, worktree_lifecycle, worktree_create, worktree_remove, worktree_setup_status, branch_delete, progress_list, get_settings, set_settings; optional filter for status)

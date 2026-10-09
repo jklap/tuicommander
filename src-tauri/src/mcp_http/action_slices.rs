@@ -302,6 +302,7 @@ const REPO_ACTION_FIELDS: Fields = &[
             "force",
             "delete_branch",
             "override_lock",
+            "override_busy",
             "expected_fingerprint",
         ],
     ),
