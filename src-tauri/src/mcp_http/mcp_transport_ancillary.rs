@@ -14,6 +14,8 @@ use super::mcp_transport::run_blocking_handler;
 use super::mcp_transport::to_json_or_error;
 use super::mcp_transport_catalogue::validate_mcp_repo_path;
 use super::mcp_transport_peer::PEER_IDENTITY_BIND_LOCK;
+use super::mcp_transport_session_agent::SHELL_READINESS_TIMEOUT_MS;
+use super::mcp_transport_session_agent::gate_new_shell_session;
 use super::mcp_ui_action::UiAction;
 
 #[cfg(feature = "dictation")]
@@ -382,6 +384,13 @@ async fn handle_worktree_with_caller(
                     if spawn_session.unwrap_or(false) {
                         match create_session_in_dir(state, &wt_path) {
                             Ok(sid) => {
+                                gate_new_shell_session(
+                                    state,
+                                    &sid,
+                                    SHELL_READINESS_TIMEOUT_MS,
+                                    "MCP worktree_create spawn_session",
+                                )
+                                .await;
                                 response["session_id"] = serde_json::json!(sid);
                             }
                             Err(e) => {

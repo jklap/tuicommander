@@ -199,32 +199,6 @@ pub(super) struct OutputQuery {
 #[derive(Deserialize)]
 pub(super) struct PathQuery {
     pub path: String,
-    /// `"staged"` or absent/unstaged — only consumed by `repo_diff`. Other
-    /// `PathQuery` handlers ignore it. See `FileQuery::scope` for the
-    /// per-file equivalent.
-    #[serde(default)]
-    pub scope: Option<String>,
-    /// Whitespace/case diff options — only consumed by `repo_diff`. See
-    /// `FileQuery`'s identical fields for the per-file equivalent.
-    #[serde(default, rename = "ignoreLeadingWs")]
-    pub ignore_leading_ws: bool,
-    #[serde(default, rename = "ignoreTrailingWs")]
-    pub ignore_trailing_ws: bool,
-    #[serde(default, rename = "ignoreWsAmount")]
-    pub ignore_ws_amount: bool,
-    #[serde(default, rename = "ignoreCase")]
-    pub ignore_case: bool,
-}
-
-impl PathQuery {
-    pub fn diff_options(&self) -> crate::diff_options::DiffOptions {
-        crate::diff_options::DiffOptions {
-            ignore_leading_ws: self.ignore_leading_ws,
-            ignore_trailing_ws: self.ignore_trailing_ws,
-            ignore_ws_amount: self.ignore_ws_amount,
-            ignore_case: self.ignore_case,
-        }
-    }
 }
 
 /// Repo path plus the optional diff scope (`staged`, `head`, a commit hash,
@@ -1282,6 +1256,10 @@ pub(super) struct SessionVisibleRequest {
     /// `LEGACY_VIEWER_ID`.
     #[serde(default)]
     pub viewer_id: Option<String>,
+    /// `false` = refresh the assertion without SIGCONT-ing a parked session (the
+    /// frontend's periodic keep-alive). Absent/`true` keeps the wake-on-focus.
+    #[serde(default)]
+    pub wake: Option<bool>,
 }
 
 #[derive(Deserialize)]

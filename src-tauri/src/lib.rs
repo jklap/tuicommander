@@ -3963,6 +3963,9 @@ const BACKGROUND_SERVICES: &[BackgroundService] = &[
     }),
     // Strict-allowlist bus -> window forwarder (UpstreamStatusChanged only);
     // everything else is dual-emitted at its call site.
+    // Not on the daemon: it forwards bus-only events to the desktop window; the
+    // daemon has no window, and its remote clients already receive every bus
+    // event over `/events` SSE.
     #[cfg(feature = "desktop")]
     service("desktop_event_bridge", RunsOn::DesktopOnly, |s| {
         AppState::spawn_desktop_event_bridge(s.clone())
