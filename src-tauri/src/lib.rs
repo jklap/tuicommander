@@ -86,6 +86,7 @@ pub mod settings_changes;
 pub(crate) use tuic_git::cow;
 pub(crate) mod cpu_watchdog;
 pub(crate) use tuic_core::credentials;
+pub(crate) use tuic_git::diff_options;
 #[cfg(feature = "desktop")]
 #[expect(
     dead_code,
@@ -188,10 +189,10 @@ mod native_keys;
 mod native_notification;
 #[cfg(feature = "desktop")]
 pub(crate) mod notification_sound;
+pub(crate) mod osc_interleave;
 pub(crate) mod osc_title;
 #[cfg(feature = "desktop")]
 pub(crate) mod release_install;
-pub(crate) mod osc_interleave;
 pub(crate) mod secrets;
 pub(crate) use tuic_terminal::output_parser;
 pub(crate) use tuic_terminal::output_watchers;
@@ -249,6 +250,7 @@ pub(crate) mod scrollback_store;
 #[cfg(feature = "desktop")]
 pub(crate) mod selfsigned;
 pub(crate) mod session_review;
+pub(crate) mod session_review_watcher;
 mod shell_integration;
 #[cfg(feature = "desktop")]
 pub(crate) mod sleep_prevention;
@@ -3145,6 +3147,8 @@ pub fn run(mut context: tauri::Context<tauri::Wry>) {
             session_review::get_session_review,
             session_review::revert_session_step,
             session_review::revert_file_to_session_start,
+            session_review_watcher::watch_session_review,
+            session_review_watcher::unwatch_session_review,
             list_markdown_files,
             read_file,
             read_editor_file,

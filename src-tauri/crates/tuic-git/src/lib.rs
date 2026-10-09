@@ -9,6 +9,7 @@ pub mod copy_provenance;
 pub mod cow;
 mod cow_shared;
 pub mod detached_worktree;
+pub mod diff_options;
 pub mod git;
 pub mod git_cli;
 pub mod git_graph;
