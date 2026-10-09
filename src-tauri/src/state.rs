@@ -4766,6 +4766,39 @@ impl AppState {
         })
     }
 
+    /// Atomically claim a still-UNREAD inbox message so the caller can deliver it
+    /// another way (the deferred-prompt watchdog types it into the terminal). Under
+    /// the delivery gate: `None` when the message is gone, already returned to a
+    /// waiter, or covered by the read cursor (a plain `inbox` read); otherwise the
+    /// message is removed from the inbox — so a later `inbox` read cannot hand the
+    /// agent the same prompt a second time — and its owner entry is dropped.
+    pub(crate) fn take_unread_agent_message(
+        &self,
+        recipient: &str,
+        message_id: &str,
+    ) -> Option<AgentMessage> {
+        let gate_entry = self
+            .active_agent_waiters
+            .entry(recipient.to_string())
+            .or_default();
+        let mut gate = gate_entry.lock();
+        if gate.owners.get(message_id) == Some(&AgentDeliveryOwner::WaiterObserved) {
+            return None;
+        }
+        let cursor = self
+            .agent_read_cursor
+            .get(recipient)
+            .map(|entry| *entry.value());
+        let mut inbox = self.agent_inbox.get_mut(recipient)?;
+        let index = inbox.iter().position(|message| message.id == message_id)?;
+        if cursor.is_some_and(|cursor| inbox[index].timestamp <= cursor) {
+            return None;
+        }
+        let message = inbox.remove(index)?;
+        gate.owners.remove(message_id);
+        Some(message)
+    }
+
     pub(crate) fn mark_terminal_delivery_dispatched(&self, tuic_session: &str, message_id: &str) {
         if let Some(gate) = self.active_agent_waiters.get(tuic_session) {
             let mut gate = gate.lock();
@@ -11800,6 +11833,68 @@ mod tests {
         run(shell(Busy), &tick, 400);
         run(shell(Idle), &tick, 410);
         assert_eq!(run(shell(Idle), &tick, 420), None, "redraw is not work");
+    }
+
+    /// Ported from wip's frontend completion-chime suppression (pick 71,
+    /// `getCompletionSuppression` "declared-background-work"), which main's backend
+    /// `CompletionCycle` replaced. Catches: a completion receipt (chime) issued while
+    /// the agent's turn ended with a hook-declared background task still running,
+    /// and a receipt lost once that work clears.
+    #[test]
+    fn declared_background_work_withholds_the_completion_receipt_until_it_clears() {
+        use std::sync::atomic::Ordering;
+        let state = make_test_app_state();
+        crate::test_support::agent_session(&state, "s1", crate::pty::SHELL_BUSY);
+        let set_shell = |shell: u8| {
+            state
+                .session_maps
+                .shell_states
+                .get("s1")
+                .unwrap()
+                .store(shell, Ordering::Relaxed);
+        };
+        let declare = |running: bool| {
+            state
+                .session_maps
+                .silence_states
+                .get("s1")
+                .unwrap()
+                .lock()
+                .set_declared_background_work(running, 0);
+        };
+        let t0 = tokio::time::Instant::now();
+        let at = |secs: u64| t0 + Duration::from_secs(secs);
+        let tick = AppEvent::PtyActivity {
+            session_id: "s1".into(),
+        };
+        let mut cycle = CompletionCycle::default();
+        let mut see = |secs| {
+            let snapshot = state.session_state_with_shell("s1").unwrap();
+            (
+                snapshot.activity,
+                cycle.observe(&snapshot, &tick, false, at(secs)),
+            )
+        };
+
+        assert_eq!(see(0), (SessionActivity::Busy, None));
+        // The turn ends (shell idle) but declares a background task still running.
+        set_shell(crate::pty::SHELL_IDLE);
+        declare(true);
+        assert_eq!(
+            see(6),
+            (SessionActivity::Busy, None),
+            "declared work is still work"
+        );
+        assert_eq!(
+            see(30),
+            (SessionActivity::Busy, None),
+            "no chime past the settle"
+        );
+        // The background task finishes: one receipt after the agent settle, for the whole cycle.
+        declare(false);
+        assert_eq!(see(31), (SessionActivity::Idle, None));
+        assert_eq!(see(41), (SessionActivity::Idle, Some((31_000, false))));
+        assert_eq!(see(60).1, None, "one receipt per cycle");
     }
 
     /// Catches: a receipt that never reaches the published snapshot and its wire

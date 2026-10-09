@@ -1,7 +1,6 @@
 //! Process creation shared by managed application launches and transport adapters.
 use crate::launch_service::identity::{
-    INITIAL_PROMPT_DELIVERY_TIMEOUT, is_pending_parent, now_unix_ms, pending_parent_id,
-    task_owner_identity,
+    INITIAL_PROMPT_DELIVERY_TIMEOUT, is_pending_parent, pending_parent_id, task_owner_identity,
 };
 use crate::progress::journal_hand_off;
 use crate::pty::spawn_reader_thread;
@@ -1370,17 +1369,12 @@ pub(crate) fn spawn_with_identity(
 
     // Every managed child is a peer immediately, independent of whether
     // its initial prompt runs or its own MCP bridge has connected yet.
-    state.peer_agents.insert(
-        session_id.clone(),
-        crate::state::PeerAgent {
-            tuic_session: session_id.clone(),
-            mcp_session_id: String::new(), // filled when child connects via MCP
-            name: peer_name.clone(),
-            project: effective_cwd.clone(),
-            registered_at: now_unix_ms(),
-        },
+    crate::mcp_http::mcp_transport::register_spawned_peer(
+        state,
+        &session_id,
+        peer_name.clone(),
+        effective_cwd.clone(),
     );
-    state.agent_inbox.entry(session_id.clone()).or_default();
     if let Some(capabilities) = capabilities {
         state
             .agent_capabilities
@@ -1399,6 +1393,7 @@ pub(crate) fn spawn_with_identity(
     if let Some(prompt_text) = deferred_prompt_for_mcp_bind {
         crate::mcp_http::mcp_transport::spawn_deferred_prompt_delivery(
             Arc::clone(state),
+            session_id.clone(),
             session_id.clone(),
             caller_tuic.clone(),
             prompt_text,

@@ -151,11 +151,20 @@ use super::mcp_transport_peer::identity_from_client_ancestry;
 #[cfg(test)]
 use crate::launch_service::identity::task_owner_identity;
 
+#[cfg(test)]
+pub(crate) use super::mcp_transport_session_agent::DeferredPromptTimings;
 pub(crate) use super::mcp_transport_session_agent::SHELL_READINESS_TIMEOUT_MS;
 pub(crate) use super::mcp_transport_session_agent::close_idle_managed_session;
 use super::mcp_transport_session_agent::gate_created_session_response;
 pub(crate) use super::mcp_transport_session_agent::gate_new_shell_session;
+pub(crate) use super::mcp_transport_session_agent::register_spawned_peer;
+#[cfg(test)]
+pub(crate) use super::mcp_transport_session_agent::spawn_deferred_prompt_delivery_with;
+#[cfg(test)]
+use super::mcp_transport_session_agent::wait_for_pty_quiet;
 pub(crate) use super::mcp_transport_session_agent::wait_for_shell_idle;
+#[cfg(test)]
+use crate::launch_service::identity::now_unix_ms;
 
 use super::mcp_transport_session_agent::handle_agent_unified_with_parent_cwd;
 use super::mcp_transport_session_agent::handle_session;
