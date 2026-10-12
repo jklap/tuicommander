@@ -12479,11 +12479,7 @@ branch refs/heads/feat
 
     #[cfg(unix)]
     fn pid_is_alive(pid: &str) -> bool {
-        std::process::Command::new("kill")
-            .args(["-0", pid])
-            .stderr(std::process::Stdio::null())
-            .status()
-            .is_ok_and(|status| status.success())
+        pid.parse().is_ok_and(tuic_core::process_info::is_alive)
     }
 
     /// Batch 17 review (restores wip's group-kill test): a timeout used to
@@ -12507,10 +12503,8 @@ branch refs/heads/feat
             std::thread::sleep(Duration::from_millis(50));
         }
         let alive = pid_is_alive(pid);
-        if alive {
-            let _ = std::process::Command::new("kill")
-                .args(["-9", pid])
-                .status();
+        if alive && let Ok(pid) = pid.parse() {
+            tuic_core::process_info::kill(pid);
         }
         assert!(
             !alive,
@@ -12532,8 +12526,10 @@ branch refs/heads/feat
         let started = std::time::Instant::now();
         let result = run_shell_script(&script, dir.path(), Duration::from_secs(60), &[]);
         let waited = started.elapsed();
-        if let Ok(pid) = std::fs::read_to_string(&pid_file) {
-            let _ = std::process::Command::new("kill").arg(pid.trim()).status();
+        if let Ok(pid) = std::fs::read_to_string(&pid_file)
+            && let Ok(pid) = pid.trim().parse()
+        {
+            tuic_core::process_info::terminate(pid);
         }
 
         let out = result.expect("the script itself succeeded");
