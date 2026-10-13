@@ -37,7 +37,7 @@ struct HookChannelSession {
     /// Keeps the reader's input open after the spinner stops, so the session
     /// lives until the test drops it.
     output: std::sync::mpsc::Sender<Vec<u8>>,
-    _dir: tempfile::TempDir,
+    _dir: tuic_test_support::SocketDir,
 }
 
 #[cfg(unix)]

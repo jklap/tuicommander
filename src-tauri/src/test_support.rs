@@ -144,13 +144,11 @@ pub(crate) fn env_readable_system_binary(name: &str) -> std::path::PathBuf {
     std::path::Path::new("/bin").join(name)
 }
 
-/// Scratch dir short enough to bind a Unix socket whatever the checkout path.
+/// A private per-test socket dir (`<socket root>/xxxx`): any socket name of up
+/// to `tuic_test_support::MAX_TEST_SOCKET_NAME` bytes inside it fits SUN_LEN.
 #[cfg(unix)]
-pub(crate) fn short_socket_tempdir() -> tempfile::TempDir {
-    tempfile::Builder::new()
-        .prefix("s")
-        .tempdir_in(short_socket_test_temp_root())
-        .expect("short socket test dir")
+pub(crate) fn short_socket_tempdir() -> tuic_test_support::SocketDir {
+    tuic_test_support::socket_dir()
 }
 
 /// Snapshot the fake SSH PID and any direct children before tunnel teardown.
