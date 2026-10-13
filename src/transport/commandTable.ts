@@ -597,7 +597,10 @@ export const COMMAND_TABLE: Record<string, CommandTableEntry> = {
 		map: (args) => ({ method: "POST", path: `/sessions/${args.sessionId}/resume` }),
 	},
 	close_pty: {
-		map: (args) => ({ method: "DELETE", path: `/sessions/${args.sessionId}` }),
+		map: (args) => ({
+			method: "DELETE",
+			path: `/sessions/${args.sessionId}${args.cleanupWorktree ? "?cleanup_worktree=true" : ""}`,
+		}),
 	},
 	// Answering a blocked agent has to work from a browser or phone — that is the
 	// whole reason the confirmation stopped being a native desktop dialog.
