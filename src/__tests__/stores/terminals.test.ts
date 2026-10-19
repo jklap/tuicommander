@@ -326,7 +326,7 @@ describe("terminalsStore", () => {
 					store.handleOsc133(id, "D", 6, 0, undefined, true);
 					rafCallbacks.get(1)?.(0);
 					const blocks = store.get(id)!.commandBlocks;
-					expect(blocks[blocks.length - 1]?.onAltScreen).toBe(true);
+					expect(blocks.at(-1)?.onAltScreen).toBe(true);
 				});
 			} finally {
 				vi.unstubAllGlobals();

@@ -2093,7 +2093,7 @@ impl ChunkProcessor {
         }
         match edge {
             Some(ego_events::TurnEdge::Started) => {
-                let _ = self.handle_tuic_state("busy", session_id, 0, false, state);
+                self.handle_tuic_state_unanchored("busy", session_id, state)
             }
             Some(ego_events::TurnEdge::CompactionEnded) => {
                 let _ = self.handle_tuic_state("idle", session_id, 0, false, state);
@@ -2106,7 +2106,7 @@ impl ChunkProcessor {
                 if !self.ego_events.compacting() && ego_owns_work(state, session_id) =>
             {
                 self.retire_tools();
-                let _ = self.handle_tuic_state("idle", session_id, 0, false, state);
+                self.handle_tuic_state_unanchored("idle", session_id, state);
                 return true;
             }
             _ => {}
@@ -2208,6 +2208,21 @@ impl ChunkProcessor {
             after_identity_sample: None,
             pending_open_urls: Vec::new(),
         }
+    }
+
+    /// `handle_tuic_state` for a state that carries no position in the PTY
+    /// stream: a hook receipt (`claude-hook`, `grok-hook`, …) or an ego turn edge
+    /// arrives out of band, so the turn-level command block it could open or
+    /// close has no row to anchor to. It is marked off the primary screen, which
+    /// every row-anchored consumer already ignores (`rowAnchoredBlocks`), and the
+    /// returned block event is dropped.
+    ///
+    /// DEFERRED (2026-11-17) — a receipt-driven idle/busy edge therefore draws no
+    /// turn-level block; the frame-driven `state=` path (which has a line) still
+    /// does. Thread the delivery-time line through `process_hook_frames` to anchor
+    /// these too.
+    fn handle_tuic_state_unanchored(&self, payload: &str, session_id: &str, state: &AppState) {
+        let _ = self.handle_tuic_state(payload, session_id, 0, true, state);
     }
 
     /// Handle OSC 7770 `state=idle|busy|prompt|error` from the TUIC protocol. Returns
@@ -3235,8 +3250,7 @@ impl ChunkProcessor {
                                 .claude_hooks
                                 .receive(&payload, self.tuic_session.as_deref())
                             {
-                                let _ =
-                                    self.handle_tuic_state(activity, session_id, 0, false, state);
+                                self.handle_tuic_state_unanchored(activity, session_id, state);
                                 tuic_events.extend(tuic_state_awaiting_event(
                                     activity,
                                     line as i64,
@@ -3259,8 +3273,7 @@ impl ChunkProcessor {
                                 .receive(&payload, self.tuic_session.as_deref())
                             {
                                 explicit_idle_in_chunk |= activity == "idle";
-                                let _ =
-                                    self.handle_tuic_state(activity, session_id, 0, false, state);
+                                self.handle_tuic_state_unanchored(activity, session_id, state);
                                 // Queue every clear, including idle, in receipt order.
                                 // The accumulator may not have applied an earlier wait yet.
                                 if let Some(event) = tuic_state_awaiting_event(
@@ -3372,8 +3385,9 @@ impl ChunkProcessor {
                                             .get(session_id)
                                             .is_some_and(|session| session.awaiting_input);
                                     if !waiting {
-                                        let _ = self
-                                            .handle_tuic_state("busy", session_id, 0, false, state);
+                                        self.handle_tuic_state_unanchored(
+                                            "busy", session_id, state,
+                                        );
                                     }
                                 }
                                 Some(
@@ -3387,8 +3401,7 @@ impl ChunkProcessor {
                                             "busy"
                                         };
                                     explicit_idle_in_chunk |= activity == "idle";
-                                    let _ = self
-                                        .handle_tuic_state(activity, session_id, 0, false, state);
+                                    self.handle_tuic_state_unanchored(activity, session_id, state);
                                     // Queue in wire order even if the accumulator has not seen the question yet.
                                     tuic_events.extend(tuic_state_awaiting_event(
                                         "busy", -1, None, None, false,
@@ -3398,8 +3411,7 @@ impl ChunkProcessor {
                                     // The lead stopped earlier; its last child ends the turn.
                                     // An open human wait is not touched.
                                     explicit_idle_in_chunk = true;
-                                    let _ =
-                                        self.handle_tuic_state("idle", session_id, 0, false, state);
+                                    self.handle_tuic_state_unanchored("idle", session_id, state);
                                 }
                                 None => {}
                             }

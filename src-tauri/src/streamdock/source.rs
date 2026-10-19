@@ -194,6 +194,9 @@ mod tests {
             SessionState {
                 choice_prompt: Some(ChoicePromptPayload {
                     title: "Proceed?".to_string(),
+                    header: None,
+                    question_index: None,
+                    question_count: None,
                     options: vec![
                         ChoiceOption {
                             key: "1".to_string(),
@@ -213,9 +216,6 @@ mod tests {
                     selection_mode: None,
                     dismiss_key: None,
                     amend_key: None,
-                    header: None,
-                    question_index: None,
-                    question_count: None,
                 }),
                 ..Default::default()
             },
