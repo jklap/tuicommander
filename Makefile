@@ -166,6 +166,7 @@ check: test-shell check-desktop-embedding
 	@scripts/with-test-tmp.sh bash scripts/check-make-instance-scope.sh && echo "  make-instance-scope ✓"
 	@scripts/with-test-tmp.sh bash scripts/check-make-dev-builds-sibling.sh && echo "  make-dev-builds-sibling ✓"
 	@scripts/with-test-tmp.sh bash scripts/check-make-dev-serves-built-bundle.sh && echo "  make-dev-serves-built-bundle ✓"
+	@scripts/with-test-tmp.sh $(RTK) pnpm exec vite build && scripts/with-test-tmp.sh $(RTK) node scripts/report-frontend-bundles.mjs --check && echo "  frontend bundle budget ✓"
 	@cd src-tauri && ../scripts/with-test-tmp.sh $(RTK) cargo fmt --check && echo "  rustfmt ✓"
 # bm25 is a vendored third-party patch (patches/bm25): not ours to lint.
 	@cd src-tauri && ../scripts/with-test-tmp.sh $(RTK) cargo clippy --workspace --exclude bm25 --release -- -D warnings && echo "  clippy ✓"
