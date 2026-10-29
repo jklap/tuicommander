@@ -12,6 +12,8 @@ import {
 import { terminalsStore } from "../../stores/terminals";
 import { timeBatch } from "../../utils/perfTrace";
 
+import { warmStateFromList } from "./warmStateSeed";
+
 /** The backend's removal verdict for one detached checkout. `live_sessions` lists the sessions
  *  still working inside it; a checkout with any is never `safe`. */
 export interface OrphanAssessment {
@@ -519,6 +521,10 @@ export function createRepositoryRefreshCoordinator(deps: RepositoryRefreshCoordi
 							// `?? null`, not undefined: setWorkspace drops undefined fields.
 							gitOp: inProgressOps.get(wt.path) ?? null,
 						};
+						// The sidebar's warm badge after a reload: the backend's own warm
+						// status seeds it until a worktree-warm-* event takes over.
+						const warmState = warmStateFromList(wt.path, wt.warm_artifacts);
+						if (warmState !== undefined) update.warmState = warmState;
 						repositoriesStore.setWorkspace(repoPath, workspaceId, update);
 						// A remote hint can race the daemon's cached inventory. Preserve
 						// its creation grace until remoteRepositorySync reconciles it.
