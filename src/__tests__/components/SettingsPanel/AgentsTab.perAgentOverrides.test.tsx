@@ -58,34 +58,32 @@ describe("AgentRow per-agent tri-state overrides", () => {
 		return { ...result, store };
 	}
 
-	function overrideSelect(container: HTMLElement, label: string): HTMLSelectElement {
-		return container.querySelector(`select[aria-label="${label}"]`) as HTMLSelectElement;
-	}
-
-	function choose(el: HTMLSelectElement, value: string) {
-		el.value = value;
-		fireEvent.change(el);
+	// Main's "Use global default" select replaces wip's cycling TriStateToggle
+	// (rebase decision 6); the select carries the same three states.
+	function overrideSelect(container: HTMLElement, settingId: string): HTMLSelectElement {
+		return container.querySelector(`select[data-setting-id="agents.agents.{key}.${settingId}"]`) as HTMLSelectElement;
 	}
 
 	it("renders both rows defaulted to 'use global' when the agent has no override", async () => {
 		const { container } = await renderExpandedRow();
-		expect(overrideSelect(container, "Track agent intent").value).toBe("__inherit__");
-		expect(overrideSelect(container, "Show suggested follow-ups").value).toBe("__inherit__");
+		expect(overrideSelect(container, "intent_tab_title").value).toBe("inherit");
+		expect(overrideSelect(container, "suggest_followups").value).toBe("inherit");
+		expect(overrideSelect(container, "intent_tab_title").options[0].textContent).toMatch(/^Use global default/);
 	});
 
 	it("selecting Off for intent_tab_title persists a concrete boolean, not undefined", async () => {
 		const { container, store } = await renderExpandedRow();
-		choose(overrideSelect(container, "Track agent intent"), "false");
+		fireEvent.change(overrideSelect(container, "intent_tab_title"), { target: { value: "false" } });
 		expect(store.getIntentTabTitle("claude")).toBe(false);
 	});
 
 	it("selecting 'Use global default' resets the override back to undefined (inherit)", async () => {
 		const { container, store } = await renderExpandedRow();
-		const el = overrideSelect(container, "Show suggested follow-ups");
-		choose(el, "true");
+		const select = overrideSelect(container, "suggest_followups");
+		fireEvent.change(select, { target: { value: "true" } });
 		expect(store.getSuggestFollowups("claude")).toBe(true);
 
-		choose(el, "__inherit__");
+		fireEvent.change(select, { target: { value: "inherit" } });
 		expect(store.getSuggestFollowups("claude")).toBeUndefined();
 	});
 });
