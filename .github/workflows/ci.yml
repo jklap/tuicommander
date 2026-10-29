@@ -513,6 +513,8 @@ jobs:
           CMAKE_CXX_FLAGS: '-fPIC'
           RUSTFLAGS: '-C link-arg=-fuse-ld=mold'
           TUIC_FIXTURE_FEATURES: dictation,test-fixtures,ipc-mock-test
+          # Throwaway $HOME for the test run (scripts/with-test-tmp.sh).
+          TUIC_TEST_FAKE_HOME: "1"
         # Release candidates run the platform-sensitive selection (docs/guides/ci-native-rust.md).
         run: |
           select=()
@@ -541,6 +543,8 @@ jobs:
           CMAKE_C_FLAGS: '-fPIC'
           CMAKE_CXX_FLAGS: '-fPIC'
           RUSTFLAGS: '-C link-arg=-fuse-ld=mold'
+          # Throwaway $HOME for the test run (scripts/with-test-tmp.sh).
+          TUIC_TEST_FAKE_HOME: "1"
         run: bash ../scripts/with-test-tmp.sh cargo test --doc --workspace --features dictation
 
       - name: Prepare successful job evidence
@@ -663,6 +667,8 @@ jobs:
           CMAKE_C_FLAGS: '-fPIC'
           CMAKE_CXX_FLAGS: '-fPIC'
           RUSTFLAGS: '-C link-arg=-fuse-ld=mold'
+          # Throwaway $HOME for the test run (scripts/with-test-tmp.sh).
+          TUIC_TEST_FAKE_HOME: "1"
         run: bash ../scripts/with-test-tmp.sh cargo nextest run --no-default-features --workspace --exclude tuic-dictation --profile ci
 
       - name: Prepare successful job evidence
@@ -1086,6 +1092,9 @@ jobs:
         working-directory: src-tauri
         env:
           PARTITION: ${{ matrix.partition }}
+          # Throwaway $HOME for the test run (scripts/with-test-tmp.sh); not on
+          # Windows, where Git Bash would hand cargo a POSIX CARGO_HOME.
+          TUIC_TEST_FAKE_HOME: ${{ matrix.label != 'Windows-x64' && '1' || '' }}
         run: |
           tmp="$RUNNER_TEMP"; if command -v cygpath > /dev/null; then tmp=$(cygpath -u "$RUNNER_TEMP"); fi
           native() { if command -v cygpath > /dev/null; then cygpath -m "$1"; else printf '%s' "$1"; fi; }

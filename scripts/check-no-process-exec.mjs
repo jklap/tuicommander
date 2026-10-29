@@ -141,6 +141,30 @@ const ALLOWED = new Map([
 		"macOS test: compares the native table against the real /bin/ps where it can run, and reports UNCHECKED where it cannot (the sandbox); it is the oracle the native module replaced",
 	],
 	[
+		"src-tauri/src/remote_deploy/mod.rs::verified_kill",
+		"shell text executed on the REMOTE host over ssh, not under the local sandbox",
+	],
+	[
+		"src-tauri/src/agent_hook.rs::shell_command_resolves_the_tty_and_prints_every_wire_pair",
+		"test asserts on the generated fallback text; execs nothing",
+	],
+	[
+		"src-tauri/src/agent_hook.rs::shell_command_always_orders_toolfail_before_state_regardless_of_input_order",
+		"test asserts on the generated fallback text; execs nothing",
+	],
+	[
+		"src-tauri/src/agent_hook.rs::every_command_invokes_the_tuic_hook_binary_only_if_executable",
+		"test asserts the binary flavour does NOT contain the fallback text",
+	],
+	[
+		"src-tauri/src/agent_hook_launch.rs::generated_assets_have_protocol_and_ownership_markers",
+		"test asserts on the generated fallback text; execs nothing",
+	],
+	[
+		"src-tauri/src/remote_deploy/mod.rs::host_ps_reports_comm",
+		"test probe: decides whether verified_kill's remote-side `ps` can run locally; when it cannot (sandbox), the test puts tuic-test-support's native `ps` stand-in on PATH instead, so nothing depends on /bin/ps",
+	],
+	[
 		"src-tauri/src/agent_hook.rs::hook_command_contains_tty_resolve",
 		"test asserts on the generated fallback text; execs nothing",
 	],
