@@ -198,7 +198,7 @@ hooks are enabled and another hook cleared it before you answered.
 
 Disable this per agent with **Settings → Agents → Native status signals** to restore screen-only heuristics. Codex, Antigravity, Grok, and OpenCode have a separate, explicit **Install hooks globally** toggle.
 
-**zsh only:** if your shell already defines its own `claude`/`codex`/`goose` function (a common pattern for picking a model or profile), TUICommander leaves it alone, so the launch-flag injection above does not happen for that shell. When this is detected, TUIC asks whether to wrap your function (calling it with the flag added) or leave it alone. **Nothing is wrapped without that explicit yes**, and the answer applies to that exact function: if you edit it, TUIC asks again. "Not now" asks again the next time the app starts. The choice can be revisited in **Settings → Agents → *(agent)* → "If your shell already defines its own \<agent\> function"** (an expert setting: Ask when detected / Wrap my function / Leave my function alone; choosing "Wrap" there still waits for the prompt's yes for your actual function). Wrapping only works if your function passes its arguments through (`"$@"`); if your function already sets its own version of the same flag, the CLI keeps only one of them — the prompt calls this out before you opt in. Applies to new terminals only. TUIC's own zsh wrappers are defined after your `.zshrc` runs, so a `command -v claude` check in your startup files sees the real binary; your own `grok`/`opencode` functions are always left alone.
+**Your own `claude`/`codex`/`goose` shell function:** TUICommander never wraps or replaces it. Launch flags (instructions, Codex's completion hook, Goose's session name) are added by the `PATH` agent shim when the real binary is started, so a function of yours that ends in `command claude` (or `codex`/`goose`) keeps working as written and still gets them. A function that calls the binary by absolute path bypasses the shim.
 
 Instead of inferring busy/idle/waiting from terminal output, TUICommander can drive an agent's status directly from the agent's **own hook system**.
 
@@ -528,6 +528,8 @@ Per-agent environment variables can be injected into every new terminal session.
 
 This is useful for enabling feature flags (e.g., `CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS=1`) without manually running `export` commands. Flags are organized by category with toggle, enum, and number types.
 
+**`TUIC_NONINTERACTIVE_HINT=1`** is set in a pane the `tuic`-as-`tmux` shim creates for an automated Claude Code Agent Teams swarm (tmux label `claude-swarm-*`), whose launch command TUICommander types into it — no human is at that prompt. Nothing inside TUICommander reads it; it is for your shell startup files, e.g. to skip an interactive first-run wizard: `[[ -n "$TUIC_NONINTERACTIVE_HINT" ]] && return`. A human's own `tuic`-as-`tmux` session (the default label) never gets it.
+
 ## Worktree Context (TUIC_*)
 
 Every terminal spawned in a worktree (and every Setup/Archive/Run script — see the Settings guide's Scripts Tab, and Smart Prompt shell/headless scripts) gets a `TUIC_*` context describing the repo/branch it's in, in addition to `TUIC_SESSION` above:
@@ -548,6 +550,8 @@ Every terminal spawned in a worktree (and every Setup/Archive/Run script — see
 | `TUIC_BASE_BRANCH` | The repo's configured/detected base branch |
 
 A value that can't be resolved is **omitted from the environment entirely**, never set to an empty string — a `set -u` script fails loudly rather than silently running against an empty branch name.
+
+**Always quote these values.** A branch name may legally contain `&`, `;`, `$`, `(` or backticks: write `"$TUIC_BRANCH"`, never a bare `$TUIC_BRANCH`, and never pass one through `eval`. On Windows the scripts run under `cmd /C`, which expands `%TUIC_BRANCH%` *before* parsing the line, so a bare `%TUIC_BRANCH%` in a branch named `x&calc` runs a second command; quote it (`"%TUIC_BRANCH%"`) or read it from PowerShell as `$env:TUIC_BRANCH`.
 
 **A PTY's env is fixed at spawn time.** If you `cd` to a different worktree in the same tab, these vars keep describing the tab's original spawn directory, not wherever the shell currently is — the same property `TUIC_SESSION` already has. There is no way to keep them live off `cd`; a running process's environment can't be mutated from outside it.
 
