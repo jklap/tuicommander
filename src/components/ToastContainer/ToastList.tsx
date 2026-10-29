@@ -1,10 +1,15 @@
-import { type Component, For, onCleanup, Show } from "solid-js";
+import { type Component, For, lazy, onCleanup, Show } from "solid-js";
 import { type Toast, toastsStore } from "../../stores/toasts";
 import { onClickKeyDown } from "../../utils/a11y";
-import { ProgressReply } from "../ProgressDialog/ProgressReply";
 // Mobile shares this list; the UI barrel eagerly loads desktop renderers and stores.
 import { Button } from "../ui/Button";
 import styles from "./ToastContainer.module.css";
+
+// Lazy: ProgressReply pulls the i18n catalog (`t`), and mobile.html reaches this list eagerly
+// (src/mobile/__tests__/mobileEagerGraph.test.ts). Only progress toasts with a reply target load it.
+const ProgressReply = lazy(() =>
+	import("../ProgressDialog/ProgressReply").then((module) => ({ default: module.ProgressReply })),
+);
 
 /** "Go to repo": `onClick` returns false when it could not navigate, and the toast stays. */
 export type RepoAction = { label: string; onClick: () => boolean };

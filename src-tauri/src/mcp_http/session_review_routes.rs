@@ -1,27 +1,25 @@
-use std::net::SocketAddr;
 use std::sync::Arc;
 
-use axum::extract::{ConnectInfo, Query, State};
+use axum::Json;
+use axum::extract::{Query, State};
 use axum::response::{IntoResponse, Response};
-use axum::{Extension, Json};
 
-use super::guards::{Authenticated, require_local_or_auth};
+use super::guards::CallerAuthority;
 use super::types::*;
 use super::{json_result, validate_repo_path};
 use crate::AppState;
 
 // The four mutating routes below (watch/unwatch hold OS file watchers;
 // revert-step/revert-file WRITE and DELETE working-tree files) are gated by
-// `require_local_or_auth` like their siblings `/worktrees/run-script` and
+// `CallerAuthority::require_owner` like their siblings `/worktrees/run-script` and
 // `/fs/write-external`; the two read routes keep the router's own auth.
 
 pub(super) async fn watch_session_review_http(
-    ConnectInfo(addr): ConnectInfo<SocketAddr>,
-    auth: Option<Extension<Authenticated>>,
+    caller: CallerAuthority,
     State(state): State<Arc<AppState>>,
     Json(body): Json<SessionReviewWatchRequest>,
 ) -> Response {
-    if let Err(resp) = require_local_or_auth(&addr, auth.is_some()) {
+    if let Err(resp) = caller.require_owner() {
         return resp.into_response();
     }
     if let Err(e) = validate_repo_path(&body.path) {
@@ -42,12 +40,11 @@ pub(super) async fn watch_session_review_http(
 }
 
 pub(super) async fn unwatch_session_review_http(
-    ConnectInfo(addr): ConnectInfo<SocketAddr>,
-    auth: Option<Extension<Authenticated>>,
+    caller: CallerAuthority,
     State(state): State<Arc<AppState>>,
     Json(body): Json<SessionReviewWatchRequest>,
 ) -> Response {
-    if let Err(resp) = require_local_or_auth(&addr, auth.is_some()) {
+    if let Err(resp) = caller.require_owner() {
         return resp.into_response();
     }
     if let Err(e) = validate_repo_path(&body.path) {
@@ -74,19 +71,20 @@ pub(super) async fn list_sessions_http(
     if let Err(e) = validate_repo_path(&q.path) {
         return e.into_response();
     }
-    let result = crate::session_review::list_review_sessions_impl(q.path, q.limit, q.include_counts, None)
-        .await
-        .map(|mut sessions| {
-            // Populated here, not inside `session_review.rs`: that module is a
-            // pure disk reader with no `AppState` access — see
-            // `SessionSummary::tuic_session_id`'s doc comment. The desktop
-            // Tauri command (`list_review_sessions`) does the identical
-            // override itself now, at its own transport boundary.
-            for s in &mut sessions {
-                s.tuic_session_id = state.tuic_session_for_claude_session(&s.session_id);
-            }
-            sessions
-        });
+    let result =
+        crate::session_review::list_review_sessions_impl(q.path, q.limit, q.include_counts, None)
+            .await
+            .map(|mut sessions| {
+                // Populated here, not inside `session_review.rs`: that module is a
+                // pure disk reader with no `AppState` access — see
+                // `SessionSummary::tuic_session_id`'s doc comment. The desktop
+                // Tauri command (`list_review_sessions`) does the identical
+                // override itself now, at its own transport boundary.
+                for s in &mut sessions {
+                    s.tuic_session_id = state.tuic_session_for_claude_session(&s.session_id);
+                }
+                sessions
+            });
     json_result(result)
 }
 
@@ -115,11 +113,10 @@ pub(super) async fn get_review_http(
 }
 
 pub(super) async fn revert_step_http(
-    ConnectInfo(addr): ConnectInfo<SocketAddr>,
-    auth: Option<Extension<Authenticated>>,
+    caller: CallerAuthority,
     Json(body): Json<RevertStepRequest>,
 ) -> Response {
-    if let Err(resp) = require_local_or_auth(&addr, auth.is_some()) {
+    if let Err(resp) = caller.require_owner() {
         return resp.into_response();
     }
     if let Err(e) = validate_repo_path(&body.path) {
@@ -138,11 +135,10 @@ pub(super) async fn revert_step_http(
 }
 
 pub(super) async fn revert_file_http(
-    ConnectInfo(addr): ConnectInfo<SocketAddr>,
-    auth: Option<Extension<Authenticated>>,
+    caller: CallerAuthority,
     Json(body): Json<RevertFileRequest>,
 ) -> Response {
-    if let Err(resp) = require_local_or_auth(&addr, auth.is_some()) {
+    if let Err(resp) = caller.require_owner() {
         return resp.into_response();
     }
     if let Err(e) = validate_repo_path(&body.path) {
@@ -171,6 +167,8 @@ pub(super) async fn revert_file_http(
 
 #[cfg(test)]
 mod tests {
+    use std::net::SocketAddr;
+
     use super::*;
 
     fn test_state() -> Arc<AppState> {
@@ -255,11 +253,14 @@ mod tests {
         std::fs::write(&abs_file, "a\n").unwrap();
         let session_id = seed_transcript_under_home(home.path(), &repo_path, &abs_file);
 
-        let list_response = list_sessions_http(State(test_state()), Query(SessionListQuery {
-            path: repo_path.clone(),
-            limit: None,
-            include_counts: None,
-        }))
+        let list_response = list_sessions_http(
+            State(test_state()),
+            Query(SessionListQuery {
+                path: repo_path.clone(),
+                limit: None,
+                include_counts: None,
+            }),
+        )
         .await;
         assert_eq!(list_response.status(), axum::http::StatusCode::OK);
         let list_json = json_body(list_response).await;
@@ -272,15 +273,18 @@ mod tests {
              $HOME fallback, got: {list_json}"
         );
 
-        let review_response = get_review_http(State(test_state()), Query(SessionReviewQuery {
-            path: repo_path,
-            session_id,
-            include_subagents: None,
-            ignore_leading_ws: false,
-            ignore_trailing_ws: false,
-            ignore_ws_amount: false,
-            ignore_case: false,
-        }))
+        let review_response = get_review_http(
+            State(test_state()),
+            Query(SessionReviewQuery {
+                path: repo_path,
+                session_id,
+                include_subagents: None,
+                ignore_leading_ws: false,
+                ignore_trailing_ws: false,
+                ignore_ws_amount: false,
+                ignore_case: false,
+            }),
+        )
         .await;
         assert_eq!(review_response.status(), axum::http::StatusCode::OK);
         let review_json = json_body(review_response).await;
@@ -325,7 +329,10 @@ mod tests {
             .iter()
             .find(|s| s["session_id"] == serde_json::Value::String(session_id.clone()))
             .expect("seeded session in list");
-        assert_eq!(seeded["tuic_session_id"], serde_json::Value::String("tuic-42".to_string()));
+        assert_eq!(
+            seeded["tuic_session_id"],
+            serde_json::Value::String("tuic-42".to_string())
+        );
 
         let review_response = get_review_http(
             State(state),
@@ -341,31 +348,40 @@ mod tests {
         )
         .await;
         let review_json = json_body(review_response).await;
-        assert_eq!(review_json["tuic_session_id"], serde_json::Value::String("tuic-42".to_string()));
+        assert_eq!(
+            review_json["tuic_session_id"],
+            serde_json::Value::String("tuic-42".to_string())
+        );
     }
 
     #[tokio::test]
     async fn list_sessions_http_rejects_a_relative_path() {
-        let response = list_sessions_http(State(test_state()), Query(SessionListQuery {
-            path: "relative/path".to_string(),
-            limit: None,
-            include_counts: None,
-        }))
+        let response = list_sessions_http(
+            State(test_state()),
+            Query(SessionListQuery {
+                path: "relative/path".to_string(),
+                limit: None,
+                include_counts: None,
+            }),
+        )
         .await;
         assert_ne!(response.status(), axum::http::StatusCode::OK);
     }
 
     #[tokio::test]
     async fn get_review_http_rejects_a_relative_path() {
-        let response = get_review_http(State(test_state()), Query(SessionReviewQuery {
-            path: "relative/path".to_string(),
-            session_id: "6d1d4349-dbe2-4a43-8f2e-9b1c3a4d5e6f".to_string(),
-            include_subagents: None,
-            ignore_leading_ws: false,
-            ignore_trailing_ws: false,
-            ignore_ws_amount: false,
-            ignore_case: false,
-        }))
+        let response = get_review_http(
+            State(test_state()),
+            Query(SessionReviewQuery {
+                path: "relative/path".to_string(),
+                session_id: "6d1d4349-dbe2-4a43-8f2e-9b1c3a4d5e6f".to_string(),
+                include_subagents: None,
+                ignore_leading_ws: false,
+                ignore_trailing_ws: false,
+                ignore_ws_amount: false,
+                ignore_case: false,
+            }),
+        )
         .await;
         assert_ne!(response.status(), axum::http::StatusCode::OK);
     }
@@ -373,8 +389,7 @@ mod tests {
     #[tokio::test]
     async fn revert_step_http_rejects_a_relative_path() {
         let response = revert_step_http(
-            loopback(),
-            None,
+            CallerAuthority::from(loopback()),
             Json(RevertStepRequest {
                 path: "relative/path".to_string(),
                 session_id: "6d1d4349-dbe2-4a43-8f2e-9b1c3a4d5e6f".to_string(),
@@ -389,8 +404,7 @@ mod tests {
     #[tokio::test]
     async fn revert_file_http_rejects_a_relative_path() {
         let response = revert_file_http(
-            loopback(),
-            None,
+            CallerAuthority::from(loopback()),
             Json(RevertFileRequest {
                 path: "relative/path".to_string(),
                 session_id: "6d1d4349-dbe2-4a43-8f2e-9b1c3a4d5e6f".to_string(),
@@ -403,11 +417,11 @@ mod tests {
         assert_ne!(response.status(), axum::http::StatusCode::OK);
     }
 
-    fn loopback() -> ConnectInfo<SocketAddr> {
-        ConnectInfo("127.0.0.1:1".parse().unwrap())
+    fn loopback() -> SocketAddr {
+        "127.0.0.1:1".parse().unwrap()
     }
-    fn lan() -> ConnectInfo<SocketAddr> {
-        ConnectInfo("192.168.1.2:1".parse().unwrap())
+    fn lan() -> SocketAddr {
+        "192.168.1.2:1".parse().unwrap()
     }
 
     /// The revert routes write and delete working-tree files and the watch
@@ -418,8 +432,7 @@ mod tests {
         let sid = "6d1d4349-dbe2-4a43-8f2e-9b1c3a4d5e6f".to_string();
         let forbidden = axum::http::StatusCode::FORBIDDEN;
         let step = revert_step_http(
-            lan(),
-            None,
+            CallerAuthority::from(lan()),
             Json(RevertStepRequest {
                 path: "/tmp".to_string(),
                 session_id: sid.clone(),
@@ -430,8 +443,7 @@ mod tests {
         .await;
         assert_eq!(step.status(), forbidden);
         let file = revert_file_http(
-            lan(),
-            None,
+            CallerAuthority::from(lan()),
             Json(RevertFileRequest {
                 path: "/tmp".to_string(),
                 session_id: sid.clone(),
@@ -448,17 +460,20 @@ mod tests {
                 session_id: sid.clone(),
             })
         };
-        let watch = watch_session_review_http(lan(), None, State(test_state()), body()).await;
+        let watch =
+            watch_session_review_http(CallerAuthority::from(lan()), State(test_state()), body())
+                .await;
         assert_eq!(watch.status(), forbidden);
-        let unwatch = unwatch_session_review_http(lan(), None, State(test_state()), body()).await;
+        let unwatch =
+            unwatch_session_review_http(CallerAuthority::from(lan()), State(test_state()), body())
+                .await;
         assert_eq!(unwatch.status(), forbidden);
     }
 
     #[tokio::test]
     async fn authenticated_lan_callers_pass_the_session_review_guard() {
         let resp = revert_step_http(
-            lan(),
-            Some(Extension(Authenticated)),
+            CallerAuthority::verified(lan()),
             Json(RevertStepRequest {
                 path: "relative/path".to_string(),
                 session_id: "6d1d4349-dbe2-4a43-8f2e-9b1c3a4d5e6f".to_string(),

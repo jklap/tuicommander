@@ -11,7 +11,7 @@ import {
 	type WordSelectionMode,
 } from "../components/Terminal/smartSelectionTypes";
 import { settingStoreDefaults } from "../generated/settingStoreDefaults";
-import { setLocale } from "../i18n";
+import { setLocale } from "../i18n/locale";
 import type { IndicatorOverride } from "../indicators/registry";
 import {
 	isSafeIndicatorAnimationId,
