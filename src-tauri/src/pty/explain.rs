@@ -290,9 +290,7 @@ pub(crate) fn explain_session_state_impl(
         hook_instrumented: session.hook_instrumented,
         hook_state_seen: false, // filled in below, once the SilenceState lock is held
         has_ready_screen_adapter: has_ready_screen_adapter(session.agent_type.as_deref()),
-        // REPLAY INTERMEDIATE: `SessionState.agent_session_id` arrives with pick 57
-        // (94a1a8cf2d); restore `session.agent_session_id.clone()` there.
-        agent_session_id: None,
+        agent_session_id: session.agent_session_id.clone(),
     };
 
     let visible = VisibleExplain {

@@ -191,6 +191,7 @@ pub(crate) mod notification_sound;
 pub(crate) mod osc_title;
 #[cfg(feature = "desktop")]
 pub(crate) mod release_install;
+pub(crate) mod osc_interleave;
 pub(crate) mod secrets;
 pub(crate) use tuic_terminal::output_parser;
 pub(crate) use tuic_terminal::output_watchers;
