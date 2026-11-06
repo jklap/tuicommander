@@ -190,6 +190,19 @@ class AgentTestPlanTests(unittest.TestCase):
             self.assertEqual(Path(plan["binary"]), Path(base) / digest / "agent-test-7" / "tuicommander-agent-test")
             self.assertFalse(Path(base, digest).exists(), "dry run must not create the build dir")
 
+    def test_plan_works_without_mbx(self):
+        # mbx is an optional Cargo cache: without it the launcher plans a plain-cargo build, and
+        # a caller-set CARGO_TARGET_DIR (which only mbx forbids) is not an error.
+        plan = self.plan(TUIC_NO_MBX="1")
+        self.assertIsNone(plan["build_environment"]["PATH_prefix"])
+        self.assertEqual(plan["cargo"][0], "cargo")
+        env = {**os.environ, "TUIC_NO_MBX": "1", "CARGO_TARGET_DIR": "/nonexistent/target"}
+        result = subprocess.run(
+            ["make", "--no-print-directory", "agent-test", "AGENT_TEST_DRY_RUN=1"],
+            cwd=ROOT, env=env, text=True, capture_output=True,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+
     def test_runtime_temp_lives_under_the_callers_tmpdir(self):
         # A sandboxed run may only write under its own $TMPDIR, so the socket, pid file and stop
         # FIFO must be derived from it, never from a broader host-wide temp dir.

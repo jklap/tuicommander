@@ -58,7 +58,14 @@ def build_runner() -> list[str]:
 
 
 def cargo_path_prefix() -> "str | None":
-    """Keep the managed build path when mbx is installed; allow public checkouts without it."""
+    """Keep the managed build path when mbx is installed; allow public checkouts without it.
+
+    mbx (https://mr-boxington.jdx.dev) is an optional Cargo cache, never a requirement: without
+    it the launcher builds with the plain `cargo` on PATH, only slower. Set TUIC_NO_MBX=1 to
+    ignore an installed mbx.
+    """
+    if os.environ.get("TUIC_NO_MBX") == "1":
+        return None
     shim_dir = Path.home() / "Library/Application Support/mbx/bin"
     return str(shim_dir) if (shim_dir / "cargo").exists() or shutil.which("mbx") else None
 
@@ -78,8 +85,8 @@ def plan(instance: str, port: str, speech_output: bool = False,
         if not launcher.is_file() or not os.access(launcher, os.X_OK):
             raise ValueError(f"--ego-executable must name an executable file: {launcher}")
         ego_executable = str(launcher)
-    if os.environ.get("CARGO_TARGET_DIR"):
-        raise ValueError("unset CARGO_TARGET_DIR; mbx owns the target directory")
+    if cargo_path_prefix() and os.environ.get("CARGO_TARGET_DIR"):
+        raise ValueError("unset CARGO_TARGET_DIR: mbx leaves an explicitly chosen target directory unmanaged")
     # Short, instance-specific runtime files. The directory takes 8 hex digits
     # of the instance hash: with the full 16 a 49-byte macOS host temp dir puts
     # the socket at exactly the 104-byte SUN_LEN limit.
@@ -207,6 +214,12 @@ def start(launch: dict, reuse_sha256=None) -> int:
             env["PATH"] = prefix + os.pathsep + env.get("PATH", os.defpath)
             if shutil.which("cargo", path=env["PATH"]) != str(Path(prefix) / "cargo"):
                 raise RuntimeError("cargo must resolve to the mbx shim")
+        elif os.environ.get("TUIC_NO_MBX") == "1":
+            # A shim already on PATH would still wrap cargo; MBX_DISABLE=1 is mbx's own off switch.
+            env["MBX_DISABLE"] = "1"
+        if not prefix:
+            print("mbx not installed (or TUIC_NO_MBX=1): building with plain cargo; "
+                  "see docs/guides/development-setup.md#optional-mbx-shared-cargo-cache", file=sys.stderr)
         if reuse_sha256 is None:
             if prefix:
                 subprocess.run(["mbx", "doctor"], env=env, cwd=ROOT, check=True)
