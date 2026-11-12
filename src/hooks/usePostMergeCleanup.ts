@@ -4,6 +4,7 @@ import { invoke } from "../invoke";
 import { appLogger } from "../stores/appLogger";
 import { repositoriesStore } from "../stores/repositories";
 import { closeWorktreeTerminals, removeWorktreeWorkspace } from "../stores/terminalOwnership";
+import { terminalsStore } from "../stores/terminals";
 
 export interface CleanupConfig {
 	repoPath: string;
@@ -110,11 +111,19 @@ export function usePostMergeCleanup(context: Accessor<CleanupContext | null>, di
 	return { executing, stepStatuses, stepErrors, stepNotes, execute };
 }
 
-/** Remove dead panes after the backend has closed the sessions. */
+/**
+ * Remove dead panes after the backend has closed the sessions.
+ *
+ * `closeWorktreeTerminals` hands over terminal-store ids ("term-3"); `close_pty` wants the PTY
+ * session id. Sending the terminal id made every close fail ("Session not found"). A tab with no
+ * PTY yet (a restore placeholder the user never opened) has nothing to close.
+ */
 export async function closeCleanupTerminals(repoPath: string, workspaceId: string): Promise<void> {
 	const path = repositoriesStore.get(repoPath)?.workspaces[workspaceId]?.worktreePath;
 	if (path)
 		await closeWorktreeTerminals(path, async (id) => {
-			await invoke("close_pty", { sessionId: id, cleanupWorktree: false });
+			const sessionId = terminalsStore.get(id)?.sessionId;
+			if (!sessionId) return;
+			await invoke("close_pty", { sessionId, cleanupWorktree: false });
 		});
 }

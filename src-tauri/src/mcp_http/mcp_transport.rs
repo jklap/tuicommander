@@ -162,7 +162,8 @@ pub(crate) use super::mcp_transport_session_agent::register_spawned_peer;
 pub(crate) use super::mcp_transport_session_agent::spawn_deferred_prompt_delivery_with;
 #[cfg(test)]
 use super::mcp_transport_session_agent::wait_for_pty_quiet;
-pub(crate) use super::mcp_transport_session_agent::wait_for_shell_idle;
+#[cfg(test)]
+use super::mcp_transport_session_agent::wait_for_shell_idle;
 #[cfg(test)]
 use crate::launch_service::identity::now_unix_ms;
 
@@ -177,6 +178,14 @@ pub(crate) use super::mcp_transport_session_agent::should_defer_prompt_for_mcp_b
 pub(crate) use super::mcp_transport_session_agent::spawn_deferred_prompt_delivery;
 #[cfg(test)]
 use super::mcp_transport_session_agent::wait_for_mcp_identity_bound;
+#[cfg(test)]
+use super::mcp_transport_session_agent::{
+    MAX_PROMPT_MARKER_TIMEOUT_MS, MIN_PROMPT_MARKER_TIMEOUT_MS, gate_new_shell_session_with,
+    prompt_gate_for_shell, shell_emits_prompt_marker,
+};
+pub(crate) use super::mcp_transport_session_agent::{
+    configured_prompt_gate, wait_for_shell_prompt,
+};
 use super::mcp_transport_session_agent::{handle_session_input_and_read, handle_session_wait};
 
 /// Serialize a value to JSON, returning a structured error on failure instead of silent null.
@@ -447,7 +456,7 @@ pub(crate) async fn handle_mcp_tool_call(
 ///
 /// The sync handlers reach genuinely blocking work: `session close`/`kill` wait on the
 /// child with `std::thread::sleep` (up to 200ms in `close_pty_core`/`kill_pty_core`),
-/// agent injection sleeps `INJECT_ENTER_GAP` between the payload and the Enter, and
+/// agent injection sleeps the Enter gap between the payload and the Enter, and
 /// spawn/config paths issue blocking syscalls and disk I/O. Called inline from an async
 /// handler these park a tokio worker for the whole duration.
 pub(super) async fn run_blocking_handler<F>(f: F) -> serde_json::Value

@@ -689,7 +689,7 @@ fn native_tool_result_always_uses_compact_text_envelope() {
 /// `#[tokio::test]` gives a current-thread runtime: exactly one worker. A sync tool
 /// handler invoked inline owns that worker for its whole duration, so no other task
 /// can run — which is what made `session close`/`kill` (200ms of `std::thread::sleep`)
-/// and agent injection (`INJECT_ENTER_GAP`) stall the whole MCP server.
+/// and agent injection (the Enter gap) stall the whole MCP server.
 ///
 /// Here the blocking closure waits for a flag that only a spawned async task can set.
 /// Routed through `spawn_blocking` the task gets its turn and the flag flips; called
