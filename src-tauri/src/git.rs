@@ -1849,9 +1849,6 @@ mod tests {
         assert!(!structure.merged_branches.contains(&"no-reflog".to_string()));
     }
 
-    /// `update_from_base` with the merge strategy must merge a diverged base even
-    /// when `merge.ff=only` and the checked-out branch's `mergeOptions` say
-    /// `--ff-only`: the explicit `--ff` it forwards is the last word.
     // Catches a cached sidebar dirty badge surviving watcher invalidation.
     #[tokio::test]
     async fn monitoring_gitpoll_diff_cache_refreshes_dirty_badges_after_invalidation() {

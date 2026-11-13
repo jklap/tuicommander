@@ -1,28 +1,10 @@
 import catalogueExclusions from "../components/SettingsPanel/settingsCatalogueExclusions.json";
-import { settingsCatalogue } from "../generated/settingsCatalogue";
 import { t } from "../i18n";
+import { type SettingId, settingDescriptor } from "./settingsCatalogueCore";
 
-export type SettingId = keyof typeof settingsCatalogue.fields;
-export interface SettingDescriptor {
-	id: string;
-	labelKey: string;
-	helpKey: string;
-	label: string;
-	schema: {
-		[key: string]: unknown;
-		description?: string;
-		minimum?: number;
-		maximum?: number;
-		enum?: readonly unknown[];
-	};
-	effect: string;
-	default?: unknown;
-}
+export type { SettingDescriptor, SettingId } from "./settingsCatalogueCore";
+export { settingDescriptor, settingNumberDefault } from "./settingsCatalogueCore";
 
-/** Rust owns the identity and semantics; pages retain their established presentation. */
-export function settingDescriptor(id: SettingId): SettingDescriptor {
-	return settingsCatalogue.fields[id];
-}
 /** Clamp a number to the minimum and maximum the Rust schema declares for the setting. */
 export function clampToSchema(id: SettingId, value: number): number {
 	const { minimum = Number.NEGATIVE_INFINITY, maximum = Number.POSITIVE_INFINITY } = settingDescriptor(id).schema;

@@ -362,7 +362,7 @@ pub(super) fn render_mcp_instructions(
         if ctx.role == super::caller_role::CallerRole::Agent {
             out.push_str(super::caller_role::AGENT_MISSING_LINE);
         } else if spawn_preferred && !launch_channel {
-            out.push_str("- Delegate or parallelize via TUIC `agent action=spawn`/`launch`, not client-native subagents; peers stay visible, mailable and managed.\n");
+            out.push_str("- **Multi-agent teams:** every teammate is created with `agent action=spawn`. Do not use your own built-in agent-spawning tool for this.\n");
         }
         if repo_enabled && spawn_preferred {
             out.push_str(
@@ -893,7 +893,7 @@ fn compact_native_description(name: &str) -> Option<&'static str> {
 /// The compact `agent` listing description, with the connecting agent type's
 /// Prefer TUICommander flags applied. Both on (the default) leaves main's text
 /// untouched; otherwise a redirect to the host's own native mechanism follows
-/// the "no separate swarm action" sentence. As in [`agent_tool_definition`],
+/// the opening routing sentence. As in [`agent_tool_definition`],
 /// "prefer" means "don't recommend", never "disable": every action stays listed.
 /// Both creation actions (`spawn`, `launch`) are redirected together, and with
 /// messaging off the "report with send" duty is dropped: it would tell a worker
@@ -921,10 +921,10 @@ fn compact_agent_description(
     } else {
         compact.replacen(REPORT_WITH_SEND, "", 1)
     };
-    const SWARM: &str = "There is no separate swarm action.";
-    match compact.find(SWARM) {
+    const ROUTING: &str = "registered coordinator, no discovery.";
+    match compact.find(ROUTING) {
         Some(at) => {
-            let end = at + SWARM.len();
+            let end = at + ROUTING.len();
             format!("{} {note}{}", &compact[..end], &compact[end..])
         }
         None => format!("{note} {compact}"),

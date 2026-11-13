@@ -1054,6 +1054,7 @@ pub(crate) fn worktree_warm_completed_payload(
 /// re-deriving this if/else a second time and risking the two callers
 /// disagreeing. `session_state_with_shell` keeps only the first element,
 /// exactly as before this extraction.
+#[allow(clippy::too_many_arguments)] // The ladder's independent evidence inputs, one per rung.
 pub(crate) fn resolve_agent_state(
     agent_type: Option<&str>,
     foreground_input_blocked: bool,
@@ -14507,6 +14508,9 @@ mod tests {
             session.agent_type = Some("claude".into());
             session.choice_prompt = Some(crate::output_parser::ChoicePromptPayload {
                 title: "Confirm".into(),
+                header: None,
+                question_index: None,
+                question_count: None,
                 options: vec![
                     crate::output_parser::ChoiceOption {
                         key: "1".into(),
@@ -14526,9 +14530,6 @@ mod tests {
                 dismiss_key: None,
                 amend_key: None,
                 selection_mode: Default::default(),
-                header: None,
-                question_index: None,
-                question_count: None,
             });
         }
         state.session_maps.shell_states.insert(

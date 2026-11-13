@@ -1912,18 +1912,29 @@ fn decide_branch_merge(
     // followed the default branch. The branch reflog records both its source
     // and how its ref moved after creation.
     let messages = branch_reflog_messages(repo, branch)?;
-    // Reflogs can expire or be disabled. Without origin history, neither an
-    // untouched branch nor completed work can be inferred from ancestry alone.
-    let Some((creation_message, entries)) = messages.split_first() else {
-        return Ok((WorkspaceCommitStatus::Unknown, None));
+    // Reflogs can expire or be disabled (`gc.reflogExpire=now` empties every branch's at once).
+    // Without origin history an ancestor of the default branch is either untouched or already
+    // integrated, and ancestry cannot say which: that case stays Unknown and never authorizes a
+    // deletion. A branch that is NOT an ancestor owns commits the default branch lacks, so the
+    // positive proofs below (patch equivalence, merged PR, remote containment) still apply and
+    // it gets a real state. Returning Unknown for every branch would mask the workspaces that
+    // matter for as long as the reflogs stay empty.
+    let origin_unknown = messages.is_empty();
+    let (from_default, entries): (bool, &[String]) = match messages.split_first() {
+        None => (false, &[]),
+        Some((creation_message, entries)) => {
+            let source = creation_message.strip_prefix("branch: Created from ");
+            (
+                source.is_some_and(|source| {
+                    source == "HEAD"
+                        || source == default_branch
+                        || source == format!("refs/heads/{default_branch}")
+                        || (entries.is_empty() && source == tip)
+                }),
+                entries,
+            )
+        }
     };
-    let source = creation_message.strip_prefix("branch: Created from ");
-    let from_default = source.is_some_and(|source| {
-        source == "HEAD"
-            || source == default_branch
-            || source == format!("refs/heads/{default_branch}")
-            || (entries.is_empty() && source == tip)
-    });
     let pull_upstream_is_default = entries.iter().any(|entry| entry == "pull: Fast-forward")
         && crate::git_reads::cached_repo(repo)
             .ok()
@@ -1952,6 +1963,9 @@ fn decide_branch_merge(
             || (message.starts_with("rebase (finish): refs/heads/")
                 && message.contains(&format!("refs/heads/{branch} onto ")))
     });
+    if merged && origin_unknown {
+        return Ok((WorkspaceCommitStatus::Unknown, None));
+    }
     if merged && from_default && follows_default {
         return Ok((WorkspaceCommitStatus::InSync, None));
     }
@@ -3714,6 +3728,11 @@ fn ignore_shared_store_link(src: &Path, dest: &Path, store: &str) -> Result<(), 
     let exclude = src
         .join(rev_at(src, "--git-common-dir")?)
         .join("info/exclude");
+    // A repository made with an empty git template has no info/ directory yet.
+    if let Some(parent) = exclude.parent() {
+        std::fs::create_dir_all(parent)
+            .map_err(|error| format!("could not exclude the shared link: {error}"))?;
+    }
     // Append one complete record so concurrent worktree creation cannot
     // overwrite another creator's excludes. A duplicate pattern is harmless.
     use std::io::Write;
@@ -5987,27 +6006,6 @@ fn remote_head_branch(repo: &Path, remote: &str) -> Option<String> {
         .map(str::to_string)
 }
 
-/// The name the remote-HEAD step of [`get_remote_default_branch`] returns for
-/// `<remote>/<branch>` when no local branch of that name exists: the
-/// qualified `<remote>/<branch>`, or `refs/remotes/<remote>/<branch>` when a
-/// ref, tag or local branch literally named `<remote>/<branch>` would shadow it.
-/// git resolves a short name through <name>, refs/<name>, refs/tags/<name>,
-/// refs/heads/<name> and only then refs/remotes/<name>; `integration_bases`,
-/// `list_base_ref_options` and `fetch_if_remote` accept the full name.
-/// Existence only (no `^{commit}`) for the shadow: a blob/tree tag or a
-/// non-commit `refs/<short>` shadows the name just the same.
-fn remote_default_reference(repo: &Path, remote: &str, branch: &str) -> Option<String> {
-    rev_at(repo, &format!("refs/remotes/{remote}/{branch}^{{commit}}")).ok()?;
-    let shadowed = ["refs/", "refs/heads/", "refs/tags/"]
-        .iter()
-        .any(|p| rev_at(repo, &format!("{p}{remote}/{branch}")).is_ok());
-    Some(if shadowed {
-        format!("refs/remotes/{remote}/{branch}")
-    } else {
-        format!("{remote}/{branch}")
-    })
-}
-
 /// Resolve a verified integration branch without network access.
 /// Prefer the main checkout's configured base, main/master, a remote's HEAD
 /// (`origin`, then the main checkout's tracked remote, then every other remote
@@ -6030,9 +6028,12 @@ pub fn get_remote_default_branch(repo_path: &str) -> Result<String, String> {
                     // named `<remote>/<branch>` would shadow the remote ref.
                     // Keep the qualified name then; `integration_bases`,
                     // `list_base_ref_options` and `fetch_if_remote` accept it.
-                    if ["refs/heads/", "refs/tags/"]
+                    // Existence only (no `^{commit}`) and refs/<name> too: a
+                    // blob/tree tag or a non-commit `refs/<short>` shadows the
+                    // name just the same.
+                    if ["refs/", "refs/heads/", "refs/tags/"]
                         .iter()
-                        .any(|p| rev_at(repo, &format!("{p}{short}^{{commit}}")).is_ok())
+                        .any(|p| rev_at(repo, &format!("{p}{short}")).is_ok())
                     {
                         return Some(reference);
                     }
@@ -15259,9 +15260,13 @@ branch refs/heads/feat
 
     /// `gc.reflogExpire=now` (or `git reflog expire --expire=now --all`) leaves
     /// every branch with an empty reflog. That used to fail classification with
-    /// "branch creation is absent from reflog" and show the workspace as Unknown.
+    /// "branch creation is absent from reflog", and a blanket Unknown would hide every
+    /// workspace's real state for as long as the reflogs stay empty. An ancestor of the default
+    /// branch (untouched or integrated: ancestry cannot say which) stays Unknown and never
+    /// authorizes cleanup of possibly fresh work; a branch with its own commits is still
+    /// classified by the positive proofs.
     #[test]
-    fn a_branch_with_an_empty_reflog_is_still_classified() {
+    fn a_branch_with_an_empty_reflog_is_still_classified_without_claiming_merged() {
         let (_temp, repo, _workspaces) = workspace_fixture();
         let merged = add_worktree(&repo, "empty-reflog-merged");
         let ahead = add_worktree(&repo, "empty-reflog-ahead");
@@ -15281,8 +15286,7 @@ branch refs/heads/feat
 
         let status = inspect_workspace_lifecycle(&repo, "empty-reflog-merged");
         assert_eq!(status.error, None);
-        assert_eq!(status.commit_status, WorkspaceCommitStatus::Merged);
-        assert_eq!(status.merge_proof.as_deref(), Some("ancestry"));
+        assert_eq!(status.commit_status, WorkspaceCommitStatus::Unknown);
         assert!(merged.exists());
 
         let status = inspect_workspace_lifecycle(&repo, "empty-reflog-ahead");
@@ -20083,6 +20087,7 @@ pub fn detect_orphan_worktrees_blocking(repo_path: String) -> Result<Vec<String>
         .map_err(|e| format!("git worktree list failed: {e}"))?;
     let mut default_branch = None;
     let mut orphans = Vec::new();
+    let temp_roots = tuic_core::temp_paths::recognized_temp_roots();
     for path in parse_orphan_worktrees(&out.stdout) {
         let candidate = Path::new(&path);
         if tuic_core::temp_paths::is_under_temp_roots(candidate, &temp_roots)

@@ -4755,7 +4755,7 @@ const CanvasTerminal: Component<CanvasTerminalProps> = (props) => {
 					if (first < viewportTop || last >= viewportTop + currentFrame!.screenRows) {
 						const from = Math.max(historyBase, first - MARKER_LOOKBACK_ROWS);
 						const range = await fetchStyledRange(from, last - from + 1 + MARKER_LOOKBACK_ROWS);
-						if (!range || !range.rows.some(({ abs }) => abs === first) || !range.rows.some(({ abs }) => abs === last)) {
+						if (!range?.rows.some(({ abs }) => abs === first) || !range.rows.some(({ abs }) => abs === last)) {
 							throw new Error("selection rows are no longer retained");
 						}
 						copyRows = new Map(range.rows.map(({ abs, row }) => [abs, row]));
