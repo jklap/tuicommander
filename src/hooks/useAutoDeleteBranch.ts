@@ -43,7 +43,7 @@ export function useAutoDeleteBranch(deps: AutoDeleteDeps) {
 	const repo = useRepository();
 
 	function handlePrTerminal(repoPath: string, branch: string, prNumber: number, type: "merged" | "closed"): void {
-		const key = `${repoPath}:${prNumber}`;
+		const key = `${repoPath}:${branch}:${prNumber}`;
 		if (entries.has(key)) return;
 		// Off must not consume the transition, so check before recording anything.
 		if ((repoSettingsStore.getEffective(repoPath)?.autoDeleteOnPrClose ?? "off") === "off") return;

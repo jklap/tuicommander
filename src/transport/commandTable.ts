@@ -1428,9 +1428,9 @@ export const COMMAND_TABLE: Record<string, CommandTableEntry> = {
 		}),
 	},
 	get_pr_action_state: {
-		map: (_args, p) => ({
+		map: (args, p) => ({
 			method: "GET",
-			path: `/repo/pr-action-state?repoPath=${p("repoPath")}&prNumber=${p("prNumber")}`,
+			path: `/repo/pr-action-state?repoPath=${p("repoPath")}&prNumber=${p("prNumber")}${args.baseRepo ? `&baseRepo=${p("baseRepo")}` : ""}`,
 		}),
 	},
 	set_pr_auto_merge: {
@@ -1440,6 +1440,7 @@ export const COMMAND_TABLE: Record<string, CommandTableEntry> = {
 			body: {
 				repoPath: args.repoPath,
 				prNumber: args.prNumber,
+				baseRepo: args.baseRepo,
 				enabled: args.enabled,
 				mergeMethod: args.mergeMethod,
 				expectedHeadSha: args.expectedHeadSha,
@@ -1453,6 +1454,7 @@ export const COMMAND_TABLE: Record<string, CommandTableEntry> = {
 			body: {
 				repoPath: args.repoPath,
 				prNumber: args.prNumber,
+				baseRepo: args.baseRepo,
 				enqueued: args.enqueued,
 				expectedHeadSha: args.expectedHeadSha,
 			},
@@ -1465,6 +1467,7 @@ export const COMMAND_TABLE: Record<string, CommandTableEntry> = {
 			body: {
 				repoPath: args.repoPath,
 				prNumber: args.prNumber,
+				baseRepo: args.baseRepo,
 				mergeMethod: args.mergeMethod,
 				expectedHeadSha: args.expectedHeadSha,
 			},
@@ -1474,19 +1477,19 @@ export const COMMAND_TABLE: Record<string, CommandTableEntry> = {
 		map: (args) => ({
 			method: "POST",
 			path: "/repo/pr-rerun-failed",
-			body: { repoPath: args.repoPath, runId: args.runId },
+			body: { repoPath: args.repoPath, runId: args.runId, baseRepo: args.baseRepo },
 		}),
 	},
 	get_pr_line_threads: {
 		map: (args, p) => ({
 			method: "GET",
-			path: `/repo/pr-line-threads?repoPath=${p("repoPath")}&prNumber=${p("prNumber")}${args.after ? `&after=${p("after")}` : ""}`,
+			path: `/repo/pr-line-threads?repoPath=${p("repoPath")}&prNumber=${p("prNumber")}${args.baseRepo ? `&baseRepo=${p("baseRepo")}` : ""}${args.after ? `&after=${p("after")}` : ""}`,
 		}),
 	},
 	get_pr_open_threads: {
-		map: (_args, p) => ({
+		map: (args, p) => ({
 			method: "GET",
-			path: `/repo/pr-open-threads?repoPath=${p("repoPath")}&prNumber=${p("prNumber")}`,
+			path: `/repo/pr-open-threads?repoPath=${p("repoPath")}&prNumber=${p("prNumber")}${args.baseRepo ? `&baseRepo=${p("baseRepo")}` : ""}`,
 		}),
 	},
 	get_pr_thread_comments: {
@@ -1549,7 +1552,7 @@ export const COMMAND_TABLE: Record<string, CommandTableEntry> = {
 		map: (args) => ({
 			method: "POST",
 			path: "/repo/pr-draft-review",
-			body: { repoPath: args.repoPath, prNumber: args.prNumber, draft: args.draft },
+			body: { repoPath: args.repoPath, prNumber: args.prNumber, baseRepo: args.baseRepo, draft: args.draft },
 		}),
 	},
 	post_pr_review: {
@@ -1559,6 +1562,7 @@ export const COMMAND_TABLE: Record<string, CommandTableEntry> = {
 			body: {
 				repoPath: args.repoPath,
 				prNumber: args.prNumber,
+				baseRepo: args.baseRepo,
 				body: args.body,
 				event: args.event,
 				comments: args.comments ?? [],
@@ -1571,7 +1575,7 @@ export const COMMAND_TABLE: Record<string, CommandTableEntry> = {
 	fetch_ci_failure_logs: {
 		map: (_args, p) => ({
 			method: "GET",
-			path: `/repo/ci-failure-logs?repoPath=${p("repoPath")}&branch=${p("branch")}${_args.checkUrl ? `&checkUrl=${p("checkUrl")}` : ""}${_args.headSha ? `&headSha=${p("headSha")}` : ""}`,
+			path: `/repo/ci-failure-logs?repoPath=${p("repoPath")}&branch=${p("branch")}${_args.checkUrl ? `&checkUrl=${p("checkUrl")}` : ""}${_args.headSha ? `&headSha=${p("headSha")}` : ""}${_args.baseRepo ? `&baseRepo=${p("baseRepo")}` : ""}`,
 		}),
 	},
 	circleci_token_status: {
@@ -1792,12 +1796,15 @@ export const COMMAND_TABLE: Record<string, CommandTableEntry> = {
 		map: (_args, p) => ({ method: "GET", path: `/repo/diff-stats/batch?path=${p("repoPath")}` }),
 	},
 	get_ci_checks: {
-		map: (_args, p) => ({ method: "GET", path: `/repo/ci?path=${p("path")}&pr_number=${p("prNumber")}` }),
+		map: (args, p) => ({
+			method: "GET",
+			path: `/repo/ci?path=${p("path")}&pr_number=${p("prNumber")}${args.baseRepo ? `&base_repo=${p("baseRepo")}` : ""}`,
+		}),
 	},
 	get_pr_review_threads: {
-		map: (_args, p) => ({
+		map: (args, p) => ({
 			method: "GET",
-			path: `/repo/pr-review-threads?path=${p("path")}&pr_number=${p("prNumber")}`,
+			path: `/repo/pr-review-threads?path=${p("path")}&pr_number=${p("prNumber")}${args.baseRepo ? `&base_repo=${p("baseRepo")}` : ""}`,
 		}),
 	},
 	rename_branch: {
@@ -2114,6 +2121,7 @@ export const COMMAND_TABLE: Record<string, CommandTableEntry> = {
 			body: {
 				repoPath: args.repoPath,
 				prNumber: args.prNumber,
+				baseRepo: args.baseRepo,
 				mergeMethod: args.mergeMethod,
 				expectedHeadSha: args.expectedHeadSha,
 			},
@@ -2122,7 +2130,7 @@ export const COMMAND_TABLE: Record<string, CommandTableEntry> = {
 	get_pr_diff: {
 		map: (args, p) => ({
 			method: "GET",
-			path: `/repo/pr-diff?path=${p("repoPath")}&pr=${args.prNumber}`,
+			path: `/repo/pr-diff?path=${p("repoPath")}&pr=${args.prNumber}${args.baseRepo ? `&base_repo=${p("baseRepo")}` : ""}`,
 		}),
 	},
 	get_merged_prs: {
@@ -2145,7 +2153,7 @@ export const COMMAND_TABLE: Record<string, CommandTableEntry> = {
 		map: (args) => ({
 			method: "POST",
 			path: "/repo/pr-review",
-			body: { repoPath: args.repoPath, prNumber: args.prNumber },
+			body: { repoPath: args.repoPath, prNumber: args.prNumber, baseRepo: args.baseRepo },
 		}),
 	},
 	run_improvement_scan: {
@@ -2166,28 +2174,33 @@ export const COMMAND_TABLE: Record<string, CommandTableEntry> = {
 		map: (args) => ({
 			method: "POST",
 			path: "/repo/conflict-assist",
-			body: { repoPath: args.repoPath, prNumber: args.prNumber },
+			body: { repoPath: args.repoPath, prNumber: args.prNumber, baseRepo: args.baseRepo },
 		}),
 	},
 	approve_pr: {
 		map: (args) => ({
 			method: "POST",
 			path: "/repo/approve-pr",
-			body: { repoPath: args.repoPath, prNumber: args.prNumber },
+			body: { repoPath: args.repoPath, prNumber: args.prNumber, baseRepo: args.baseRepo },
 		}),
 	},
 	update_pr_branch: {
 		map: (args) => ({
 			method: "POST",
 			path: "/repo/update-pr-branch",
-			body: { repoPath: args.repoPath, prNumber: args.prNumber, expectedHeadSha: args.expectedHeadSha },
+			body: {
+				repoPath: args.repoPath,
+				prNumber: args.prNumber,
+				baseRepo: args.baseRepo,
+				expectedHeadSha: args.expectedHeadSha,
+			},
 		}),
 	},
 	close_pr: {
 		map: (args) => ({
 			method: "POST",
 			path: "/repo/close-pr",
-			body: { repoPath: args.repoPath, prNumber: args.prNumber },
+			body: { repoPath: args.repoPath, prNumber: args.prNumber, baseRepo: args.baseRepo },
 		}),
 	},
 	list_local_branches: {

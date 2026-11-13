@@ -15,7 +15,7 @@ import { onClickKeyDown } from "../../utils/a11y";
 import { writeClipboard } from "../../utils/clipboard";
 import { handleOpenUrl } from "../../utils/openUrl";
 import { effectiveMergeMethod, mergeWithFallback } from "../../utils/prMerge";
-import { canUpdatePrBranch, prAgeMarker, prReference } from "../../utils/prRow";
+import { canUpdatePrBranch, prAgeMarker, prKey, prReference } from "../../utils/prRow";
 import { ciAutoHealMenuItem } from "../PrDetailPopover/ciAutoHeal";
 import { PrDetailContent } from "../PrDetailPopover/PrDetailContent";
 import { PanelToolbar, ToolbarIcons } from "../shared/PanelToolbar";
@@ -41,11 +41,11 @@ export interface PrSectionProps {
 	/** Branch of the row the arrow keys currently sit on, or null. */
 	activeKey: string | null;
 	dismissedCount: number;
-	onDismiss: (prNumber: number) => void;
+	onDismiss: (pr: BranchPrStatus) => void;
 	onShowDismissed: () => void;
 	onCheckout: (branchName: string) => void;
 	onCreateWorktree?: (branchName: string) => void;
-	onConflictAssist?: (prNumber: number) => void;
+	onConflictAssist?: (prNumber: number, baseRepo?: string) => void;
 	onPushBranch?: (worktreePath: string) => void;
 	onMerged: (branchName: string, baseBranch: string, hasDirtyFiles: boolean, isCrossRepository: boolean) => void;
 }
@@ -55,12 +55,12 @@ const failureMessage = (error: unknown, action: string) =>
 	(error instanceof Error ? error.message : String(error)).trim() || `${action} failed`;
 
 const createPrSet = () => {
-	const [prs, setPrs] = createSignal<ReadonlySet<number>>(new Set());
-	const set = (prNumber: number, on: boolean) =>
+	const [prs, setPrs] = createSignal<ReadonlySet<string>>(new Set());
+	const set = (key: string, on: boolean) =>
 		setPrs((current) => {
 			const next = new Set(current);
-			if (on) next.add(prNumber);
-			else next.delete(prNumber);
+			if (on) next.add(key);
+			else next.delete(key);
 			return next;
 		});
 	return [prs, set] as const;
@@ -70,18 +70,18 @@ const createPrSet = () => {
 export const UPDATE_BRANCH_HOLD_MS = 60_000;
 
 export const PrSection: Component<PrSectionProps> = (props) => {
-	const [diffLoadingPr, setDiffLoadingPr] = createSignal<number | null>(null);
+	const [diffLoadingPr, setDiffLoadingPr] = createSignal<string | null>(null);
 	/** PRs with an action in flight: per PR, so one finishing never re-enables another's buttons. */
 	const [busyPrs, setBusy] = createPrSet();
 	const [mergingPrs, setMerging] = createPrSet();
 	const [approvingPrs, setApproving] = createPrSet();
 	/** Error of a row action, kept per PR so another row never shows it and two failures coexist. */
-	const [rowErrors, setRowErrors] = createSignal<ReadonlyMap<number, string>>(new Map());
-	const setRowError = (prNumber: number, message: string | null) =>
+	const [rowErrors, setRowErrors] = createSignal<ReadonlyMap<string, string>>(new Map());
+	const setRowError = (key: string, message: string | null) =>
 		setRowErrors((errors) => {
 			const next = new Map(errors);
-			if (message === null) next.delete(prNumber);
-			else next.set(prNumber, message);
+			if (message === null) next.delete(key);
+			else next.set(key, message);
 			return next;
 		});
 	/** `prNumber:head` of update-branch requests accepted: GitHub answers 202 and the merge lands
@@ -111,7 +111,7 @@ export const PrSection: Component<PrSectionProps> = (props) => {
 	// collapsing rows never clears it.
 	createEffect(
 		on(
-			() => props.prs.map((pr) => pr.number),
+			() => props.prs.map(prKey),
 			(numbers) =>
 				setRowErrors((errors) => {
 					if ([...errors.keys()].every((n) => numbers.includes(n))) return errors;
@@ -133,14 +133,14 @@ export const PrSection: Component<PrSectionProps> = (props) => {
 	};
 
 	const handleMerge = async (pr: BranchPrStatus) => {
-		setMerging(pr.number, true);
-		setRowError(pr.number, null);
+		setMerging(prKey(pr), true);
+		setRowError(prKey(pr), null);
 		try {
 			const preferred =
 				repoSettingsStore.getEffectiveField(props.repoPath, "prMergeStrategy") ??
 				repoDefaultsStore.state.prMergeStrategy;
 			const startMethod = effectiveMergeMethod(pr, preferred);
-			const usedMethod = await mergeWithFallback(props.repoPath, pr.number, startMethod, pr.head_ref_oid);
+			const usedMethod = await mergeWithFallback(props.repoPath, pr.number, startMethod, pr.head_ref_oid, pr.base_repo);
 			if (usedMethod !== preferred) {
 				const repo = repositoriesStore.get(props.repoPath);
 				repoSettingsStore.getOrCreate(props.repoPath, repo?.displayName ?? props.repoPath);
@@ -163,26 +163,26 @@ export const PrSection: Component<PrSectionProps> = (props) => {
 			props.onMerged(pr.branch, baseBranch, hasDirtyFiles, pr.is_cross_repository);
 		} catch (e) {
 			const msg = failureMessage(e, "Merge");
-			setRowError(pr.number, msg);
+			setRowError(prKey(pr), msg);
 			appLogger.error("github", `Failed to merge PR #${pr.number}`, { error: msg });
 		} finally {
-			setMerging(pr.number, false);
+			setMerging(prKey(pr), false);
 		}
 	};
 
 	const handleApprove = async (pr: BranchPrStatus) => {
-		setApproving(pr.number, true);
-		setRowError(pr.number, null);
+		setApproving(prKey(pr), true);
+		setRowError(prKey(pr), null);
 		try {
-			await invoke("approve_pr", { repoPath: props.repoPath, prNumber: pr.number });
+			await invoke("approve_pr", { repoPath: props.repoPath, prNumber: pr.number, baseRepo: pr.base_repo });
 			appLogger.info("github", `Approved PR #${pr.number}`);
 			githubStore.pollRepo(props.repoPath);
 		} catch (e) {
 			const msg = failureMessage(e, "Approve");
-			setRowError(pr.number, msg);
+			setRowError(prKey(pr), msg);
 			appLogger.error("github", `Failed to approve PR #${pr.number}`, { error: msg });
 		} finally {
-			setApproving(pr.number, false);
+			setApproving(prKey(pr), false);
 		}
 	};
 
@@ -192,23 +192,24 @@ export const PrSection: Component<PrSectionProps> = (props) => {
 	};
 
 	const handleUpdateBranch = async (pr: BranchPrStatus) => {
-		setBusy(pr.number, true);
-		setRowError(pr.number, null);
+		setBusy(prKey(pr), true);
+		setRowError(prKey(pr), null);
 		try {
 			await invoke("update_pr_branch", {
 				repoPath: props.repoPath,
 				prNumber: pr.number,
 				expectedHeadSha: pr.head_ref_oid,
+				baseRepo: pr.base_repo,
 			});
 			holdUpdateBranch(pr);
 			appLogger.info("github", `Requested branch update for PR #${pr.number}`);
 			githubStore.pollRepo(props.repoPath);
 		} catch (e) {
 			const msg = failureMessage(e, "Update branch");
-			setRowError(pr.number, msg);
+			setRowError(prKey(pr), msg);
 			appLogger.error("github", `Failed to update branch of PR #${pr.number}`, { error: msg });
 		} finally {
-			setBusy(pr.number, false);
+			setBusy(prKey(pr), false);
 		}
 	};
 
@@ -217,29 +218,30 @@ export const PrSection: Component<PrSectionProps> = (props) => {
 			!window.confirm(t("sidebar.closePrConfirm", "Close PR #{number} without merging?", { number: String(pr.number) }))
 		)
 			return;
-		setBusy(pr.number, true);
-		setRowError(pr.number, null);
+		setBusy(prKey(pr), true);
+		setRowError(prKey(pr), null);
 		try {
-			await invoke("close_pr", { repoPath: props.repoPath, prNumber: pr.number });
+			await invoke("close_pr", { repoPath: props.repoPath, prNumber: pr.number, baseRepo: pr.base_repo });
 			appLogger.info("github", `Closed PR #${pr.number}`);
 			githubStore.pollRepo(props.repoPath);
 		} catch (e) {
 			const msg = failureMessage(e, "Close PR");
-			setRowError(pr.number, msg);
+			setRowError(prKey(pr), msg);
 			appLogger.error("github", `Failed to close PR #${pr.number}`, { error: msg });
 		} finally {
-			setBusy(pr.number, false);
+			setBusy(prKey(pr), false);
 		}
 	};
 
 	const handleViewDiff = async (pr: BranchPrStatus) => {
-		setDiffLoadingPr(pr.number);
+		setDiffLoadingPr(prKey(pr));
 		try {
 			const { diff, headSha } = await invoke<{ diff: string; headSha: string }>("get_pr_diff", {
 				repoPath: props.repoPath,
 				prNumber: pr.number,
+				baseRepo: pr.base_repo,
 			});
-			mdTabsStore.addPrDiff(props.repoPath, pr.number, pr.title, diff, headSha);
+			mdTabsStore.addPrDiff(props.repoPath, pr.number, pr.title, diff, headSha, pr.base_repo);
 		} catch (e) {
 			const msg = String(e);
 			appLogger.error("github", `Failed to load PR #${pr.number} diff`, { error: msg });
@@ -249,7 +251,7 @@ export const PrSection: Component<PrSectionProps> = (props) => {
 				"error",
 			);
 		} finally {
-			setDiffLoadingPr((current) => (current === pr.number ? null : current));
+			setDiffLoadingPr((current) => (current === prKey(pr) ? null : current));
 		}
 	};
 
@@ -345,9 +347,9 @@ export const PrSection: Component<PrSectionProps> = (props) => {
 												onConflictAssist={props.onConflictAssist}
 												onPushBranch={props.onPushBranch}
 												onApprove={() => handleApprove(pr)}
-												approving={approvingPrs().has(pr.number)}
+												approving={approvingPrs().has(prKey(pr))}
 												onMerge={canMergePr(pr) ? () => handleMerge(pr) : undefined}
-												merging={mergingPrs().has(pr.number)}
+												merging={mergingPrs().has(prKey(pr))}
 												mergeLabel={mergeLabel(pr)}
 											>
 												<PanelToolbar
@@ -356,12 +358,12 @@ export const PrSection: Component<PrSectionProps> = (props) => {
 														{
 															id: "diff",
 															label:
-																diffLoadingPr() === pr.number
+																diffLoadingPr() === prKey(pr)
 																	? t("sidebar.loadingDiff", "Loading...")
 																	: t("sidebar.diff", "Diff"),
 															icon: <ToolbarIcons.diff />,
 															onClick: () => handleViewDiff(pr),
-															disabled: diffLoadingPr() === pr.number,
+															disabled: diffLoadingPr() === prKey(pr),
 															tooltip: t("sidebar.viewDiff", "View PR diff"),
 														},
 														{
@@ -408,7 +410,7 @@ export const PrSection: Component<PrSectionProps> = (props) => {
 																		id: "update-branch",
 																		label: t("sidebar.updateBranchTitle", "Merge the base branch into this PR branch"),
 																		onSelect: () => handleUpdateBranch(pr),
-																		disabled: busyPrs().has(pr.number),
+																		disabled: busyPrs().has(prKey(pr)),
 																	},
 																]
 															: []),
@@ -417,7 +419,7 @@ export const PrSection: Component<PrSectionProps> = (props) => {
 																	{
 																		id: "resolve-conflicts",
 																		label: t("prDetail.resolveConflicts", "Resolve conflicts"),
-																		onSelect: () => props.onConflictAssist?.(pr.number),
+																		onSelect: () => props.onConflictAssist?.(pr.number, pr.base_repo),
 																	},
 																]
 															: []),
@@ -425,7 +427,7 @@ export const PrSection: Component<PrSectionProps> = (props) => {
 														{
 															id: "hide",
 															label: t("sidebar.hideFromList", "Hide from list"),
-															onSelect: () => props.onDismiss(pr.number),
+															onSelect: () => props.onDismiss(pr),
 														},
 														...(pr.state?.toUpperCase() === "OPEN"
 															? [
@@ -433,14 +435,14 @@ export const PrSection: Component<PrSectionProps> = (props) => {
 																		id: "close",
 																		label: t("sidebar.closePr", "Close this pull request without merging"),
 																		onSelect: () => handleClosePr(pr),
-																		disabled: busyPrs().has(pr.number),
+																		disabled: busyPrs().has(prKey(pr)),
 																		divider: true,
 																	},
 																]
 															: []),
 													]}
 												/>
-												<Show when={rowErrors().get(pr.number)}>
+												<Show when={rowErrors().get(prKey(pr))}>
 													{(message) => <div class={s.ghActionError}>{message()}</div>}
 												</Show>
 											</PrDetailContent>

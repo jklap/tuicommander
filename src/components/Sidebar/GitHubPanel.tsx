@@ -29,6 +29,7 @@ import { cx } from "../../utils";
 import { onClickKeyDown } from "../../utils/a11y";
 import { writeClipboard } from "../../utils/clipboard";
 import { handleOpenUrl } from "../../utils/openUrl";
+import { prKey } from "../../utils/prRow";
 import { IssueDetailContent } from "../IssueDetailPopover/IssueDetailContent";
 import { PostMergeCleanupDialog } from "../PostMergeCleanupDialog/PostMergeCleanupDialog";
 import { PanelToolbar, ToolbarIcons } from "../shared/PanelToolbar";
@@ -74,7 +75,7 @@ export const GitHubPanel: Component<{
 	onClose: () => void;
 	onCheckout: (branchName: string) => void;
 	onCreateWorktree?: (branchName: string) => void;
-	onConflictAssist?: (prNumber: number) => void;
+	onConflictAssist?: (prNumber: number, baseRepo?: string) => void;
 	onPushBranch?: (worktreePath: string) => void;
 	onAutofix?: (issueNumber: number, prompt: string) => void;
 	onCleanupActive?: (active: boolean) => void;
@@ -84,9 +85,11 @@ export const GitHubPanel: Component<{
 	// PR accordion state, lifted out of PrSection: Enter on a keyboard-navigated
 	// row has to reach whichever section that row belongs to.
 	const [expandedPr, setExpandedPr] = createSignal<string | null>(null);
-	// Rows hidden per section (PR or issue numbers) — lifted for the same reason,
-	// so the navigable row list cannot include a row the section has hidden.
-	const [dismissed, setDismissed] = createSignal<Record<string, number[]>>({});
+	// Rows hidden per section — lifted for the same reason, so the navigable row
+	// list cannot include a row the section has hidden. PR sections key by
+	// `prKey` (base repo + number) so a fork PR and an upstream PR sharing a
+	// number are not hidden together; the issues section keys by issue number.
+	const [dismissed, setDismissed] = createSignal<Record<string, Array<number | string>>>({});
 	const [closingIssue, setClosingIssue] = createSignal<number | null>(null);
 	const [issueActionError, setIssueActionError] = createSignal<{ num: number; msg: string } | null>(null);
 	// Changelog modal visibility. The modal runs the ego turn itself on mount.
@@ -188,11 +191,11 @@ export const GitHubPanel: Component<{
 	const dismissedIn = (id: SectionId) => dismissed()[id] ?? [];
 	const visiblePrsFor = (id: SectionId, prs: BranchPrStatus[]) => {
 		const hidden = dismissedIn(id);
-		return hidden.length === 0 ? prs : prs.filter((pr) => !hidden.includes(pr.number));
+		return hidden.length === 0 ? prs : prs.filter((pr) => !hidden.includes(prKey(pr)));
 	};
 
-	const handleDismiss = (id: SectionId, num: number) =>
-		setDismissed((prev) => ({ ...prev, [id]: [...(prev[id] ?? []), num] }));
+	const handleDismiss = (id: SectionId, key: number | string) =>
+		setDismissed((prev) => ({ ...prev, [id]: [...(prev[id] ?? []), key] }));
 	const handleShowDismissed = (id: SectionId) => setDismissed((prev) => ({ ...prev, [id]: [] }));
 
 	const visibleMyPrs = createMemo(() => visiblePrsFor("my-prs", myPrs()));
@@ -505,7 +508,7 @@ export const GitHubPanel: Component<{
 								onToggleExpanded={toggleExpandedPr}
 								activeKey={activeKeyFor("my-prs")}
 								dismissedCount={dismissedIn("my-prs").length}
-								onDismiss={(n) => handleDismiss("my-prs", n)}
+								onDismiss={(pr) => handleDismiss("my-prs", prKey(pr))}
 								onShowDismissed={() => handleShowDismissed("my-prs")}
 								onCheckout={props.onCheckout}
 								onCreateWorktree={props.onCreateWorktree}
@@ -527,7 +530,7 @@ export const GitHubPanel: Component<{
 							onToggleExpanded={toggleExpandedPr}
 							activeKey={activeKeyFor("prs")}
 							dismissedCount={dismissedIn("prs").length}
-							onDismiss={(n) => handleDismiss("prs", n)}
+							onDismiss={(pr) => handleDismiss("prs", prKey(pr))}
 							onShowDismissed={() => handleShowDismissed("prs")}
 							onCheckout={props.onCheckout}
 							onCreateWorktree={props.onCreateWorktree}

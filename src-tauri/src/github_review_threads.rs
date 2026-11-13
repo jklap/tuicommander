@@ -191,15 +191,18 @@ pub(crate) async fn submit_review(
     crate::github::parse_posted_review(response)
 }
 
-pub(crate) async fn get_pr_line_threads_impl(
+pub(crate) async fn get_pr_line_threads_targeted(
     path: &str,
     number: i64,
+    base_repo: Option<&str>,
     after: Option<String>,
     state: &AppState,
 ) -> Result<ReviewThreadsPage, String> {
-    let api = RepoApi::resolve(
+    let api = RepoApi::resolve_for_pr(
         state,
         path,
+        number,
+        base_repo,
         Origin::interactive("review_threads.get_pr_line_threads_impl"),
     )
     .await?;
@@ -211,10 +214,11 @@ pub(crate) async fn get_pr_line_threads_impl(
 pub(crate) async fn get_pr_line_threads(
     repo_path: String,
     pr_number: i64,
+    base_repo: Option<String>,
     after: Option<String>,
     state: tauri::State<'_, std::sync::Arc<AppState>>,
 ) -> Result<ReviewThreadsPage, String> {
-    get_pr_line_threads_impl(&repo_path, pr_number, after, &state).await
+    get_pr_line_threads_targeted(&repo_path, pr_number, base_repo.as_deref(), after, &state).await
 }
 
 #[cfg(feature = "desktop")]
@@ -273,12 +277,15 @@ pub(crate) async fn reply_pr_thread(
 pub(crate) async fn submit_pr_draft_review(
     repo_path: String,
     pr_number: i64,
+    base_repo: Option<String>,
     draft: DraftReview,
     state: tauri::State<'_, std::sync::Arc<AppState>>,
 ) -> Result<crate::github::PostedPrReview, String> {
-    let api = RepoApi::resolve(
+    let api = RepoApi::resolve_for_pr(
         &state,
         &repo_path,
+        pr_number,
+        base_repo.as_deref(),
         Origin::interactive("review_threads.submit_pr_draft_review"),
     )
     .await?;

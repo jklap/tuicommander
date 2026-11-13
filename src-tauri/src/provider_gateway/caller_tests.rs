@@ -49,7 +49,15 @@ fn every_repo_api_construction_names_a_caller() {
             continue;
         }
         let text = std::fs::read_to_string(&file).unwrap();
-        for pattern in ["RepoApi::resolve(", "RepoApi::workflow(", "RepoApi {"] {
+        // wip adds `resolve_for_pr`/`resolve_for_watched` (a PR or watched upstream
+        // living in another repo than the checkout); each takes an `Origin` too.
+        for pattern in [
+            "RepoApi::resolve(",
+            "RepoApi::resolve_for_pr(",
+            "RepoApi::resolve_for_watched(",
+            "RepoApi::workflow(",
+            "RepoApi {",
+        ] {
             for (at, _) in text.match_indices(pattern) {
                 seen += 1;
                 let open = at + pattern.len() - 1;
