@@ -90,7 +90,7 @@ fn op_rejects_flag_like_input_before_spawning() {
     let p = op(5000);
     let bad_account = SecretRef::Op {
         reference: "op://v/i/ok".into(),
-        account: Some("--config=/tmp/x".into()),
+        account: Some("--config=/srv/x".into()),
     };
     let bad_ref = SecretRef::Op {
         reference: "--help".into(),

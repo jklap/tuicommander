@@ -8,6 +8,7 @@ The macOS desktop app supports macOS 12 Monterey or later and requires system We
 - **Rust** (stable toolchain via rustup)
 - **Tauri CLI** (`cargo install tauri-cli`)
 - **macOS native build tools** for `make test`, `make dev` and `make build`. Install them with `brew install cmake meson ninja`. Tauri enables dictation, which builds Whisper with CMake and WebRTC with Meson and Ninja.
+- **Meson and Ninja** for the bundled WebRTC echo canceller in dictation (`brew install meson ninja` on macOS). Tauri dev/release builds and `make check` build the `dictation` feature.
 - **Python 3.11+** as `python3` on `PATH` for `make check`; the Ego settings replay fixtures use `tomllib`.
 - **git** for git features. `gh` (GitHub CLI) is only a release tool; the app does not run it.
 
@@ -616,6 +617,11 @@ pnpm test              # Run all tests
 pnpm test:coverage     # Coverage report
 ```
 
+`make check` (and so `scripts/check-gate.sh`) runs Vitest once with coverage, so
+the `coverage.thresholds` floors in `vitest.config.ts` (lines 85, statements 83,
+functions 83, branches 75) fail the gate. Raise a floor when measured coverage
+rises; never lower one to make the gate pass.
+
 **Test tiers:**
 - Tier 1: Pure functions (utils, type transformations)
 - Tier 2: Store logic (state management)
@@ -624,7 +630,7 @@ pnpm test:coverage     # Coverage report
 
 **Framework:** Vitest + SolidJS Testing Library + happy-dom
 
-**Coverage:** ~80%+
+**Coverage:** floors enforced by `make check` (see above)
 
 ### Rust build features
 

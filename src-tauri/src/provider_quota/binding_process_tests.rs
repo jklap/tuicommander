@@ -292,8 +292,11 @@ async fn ego_process_never_binds_to_cli_credentials() {
     // on the host cannot answer for this throwaway EGO_HOME.
     let no_usage = dir.path().join("ego-without-usage");
     std::fs::write(&no_usage, "#!/bin/sh\nexit 1\n").unwrap();
-    use std::os::unix::fs::PermissionsExt;
-    std::fs::set_permissions(&no_usage, std::fs::Permissions::from_mode(0o700)).unwrap();
+    std::fs::set_permissions(
+        &no_usage,
+        <std::fs::Permissions as std::os::unix::fs::PermissionsExt>::from_mode(0o700),
+    )
+    .unwrap();
     state
         .provider_quota
         .register_owner(Arc::new(super::ego::Ego::with_program(no_usage)));
