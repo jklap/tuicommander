@@ -2287,6 +2287,14 @@ pub fn build_router(state: Arc<AppState>, remote_auth: bool, mcp_enabled: bool) 
             post(config_routes::execute_shell_script_http),
         )
         .route(
+            "/exec/background-command",
+            post(config_routes::run_background_command_http),
+        )
+        .route(
+            "/exec/shell-support",
+            post(config_routes::run_command_shell_support_http),
+        )
+        .route(
             "/audio/output-devices",
             get(config_routes::list_audio_output_devices_http),
         )

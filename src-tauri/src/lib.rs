@@ -234,6 +234,9 @@ pub(crate) mod registry;
 pub(crate) mod relay_client;
 pub(crate) mod relay_tunnel;
 pub use relay_tunnel::service::{RelayPairOptions, relay_pair};
+// Not desktop-gated: the HTTP routes (`/exec/background-command`, `/exec/shell-support`) call it,
+// and a headless build serves them. Only its `tauri::command` attributes are desktop-only.
+pub(crate) mod background_command;
 #[allow(dead_code)] // Constructors used by remote binary and future tests
 pub(crate) mod remote_connection;
 pub(crate) mod remote_deploy;
@@ -246,7 +249,6 @@ pub(crate) mod repo_template;
 pub(crate) mod repo_watcher;
 pub(crate) mod script_env;
 pub(crate) mod scrollback_store;
-#[cfg(feature = "desktop")]
 pub(crate) mod selfsigned;
 pub(crate) mod session_review;
 pub(crate) mod session_review_watcher;
@@ -3524,6 +3526,8 @@ pub fn run(mut context: tauri::Context<tauri::Wry>) {
             prompt::resolve_prompt_variables,
             smart_prompt::execute_headless_prompt,
             smart_prompt::execute_shell_script,
+            background_command::run_background_command,
+            background_command::run_command_shell_support,
             repo_watcher::start_repo_watcher,
             repo_watcher::stop_repo_watcher,
             repo_watcher::set_hot_repos,

@@ -208,8 +208,7 @@ pub(super) struct PathQuery {
 pub(super) struct DiffScopeQuery {
     pub path: String,
     pub scope: Option<String>,
-    /// Whitespace/case diff options — only consumed by `repo_diff`. See
-    /// `FileQuery`'s identical fields for the per-file equivalent.
+    /// Whitespace/case diff options, the same four booleans `PathQuery` takes.
     #[serde(default, rename = "ignoreLeadingWs")]
     pub ignore_leading_ws: bool,
     #[serde(default, rename = "ignoreTrailingWs")]
@@ -1012,6 +1011,25 @@ pub(super) struct DeleteNoteAssetsRequest {
 pub(super) struct DeleteNoteAssetsBatchRequest {
     #[serde(rename = "noteIds")]
     pub note_ids: Vec<String>,
+}
+
+#[derive(Deserialize)]
+pub(super) struct RunBackgroundCommandRequest {
+    pub command: String,
+    #[serde(default)]
+    pub cwd: Option<String>,
+    /// Values for the variable references in `command`; only the fixed `TUIC_*` names are accepted.
+    #[serde(default)]
+    pub env: Option<std::collections::HashMap<String, String>>,
+    /// The Settings → Shell choice; absent or null means the default shell (`$SHELL`).
+    #[serde(default)]
+    pub shell: Option<String>,
+}
+
+#[derive(Deserialize)]
+pub(super) struct RunCommandShellSupportRequest {
+    #[serde(default)]
+    pub shell: Option<String>,
 }
 
 #[derive(Deserialize)]
