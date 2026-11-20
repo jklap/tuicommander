@@ -2577,6 +2577,14 @@ owner using that machine's existing credential and the configured attachment cap
 not the smaller JSON request cap. A disconnected owner returns HTTP 503; files
 are never stored against a local substitute session.
 
+`GET /attachments/trust` (IPC: `get_attachment_trust_status`) reports whether Claude
+trusts the attachments root, read-only:
+`{ "root": "/abs/attachments", "profiles": [{ "config_dir": null | "/abs/profile", "config_file": "/abs/.claude.json", "trusted": bool }] }`.
+`config_dir` is the `CLAUDE_CONFIG_DIR` a non-default profile needs (`null` for the default profile).
+`trusted` is true when `projects[<root or any ancestor>].hasTrustDialogAccepted` is `true`. `profiles` is empty
+when the claude agent is not installed. The call creates the (empty) attachments root if absent and never writes
+any Claude file.
+
 ```
 GET  /fs/list?repoPath=/path/to/repo&subdir=src
 GET  /fs/search?repoPath=/path/to/repo&query=main&limit=50

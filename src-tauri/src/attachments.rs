@@ -3,6 +3,7 @@
 use std::path::PathBuf;
 
 mod storage;
+pub(crate) mod trust;
 use std::sync::Arc;
 pub(crate) use storage::{
     cleanup_orphans, prepare as prepare_session_directory, process_is_gone,

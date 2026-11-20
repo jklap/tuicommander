@@ -52,6 +52,13 @@ fn root(data_dir: &Path, create: bool) -> Result<PathBuf, String> {
     Ok(root)
 }
 
+/// The canonical attachments root, created (mode 0700) when absent. This is TUIC's own
+/// directory, so creating it is safe; the trust check and its "open a terminal here"
+/// button both need a real path.
+pub(crate) fn ensure_root(data_dir: &Path) -> Result<PathBuf, String> {
+    root(data_dir, true)
+}
+
 pub(crate) fn prepare(data_dir: &Path, kind: &str, id: &str) -> Result<PathBuf, String> {
     let name = leaf(kind, id)?;
     let path = root(data_dir, true)?.join(name);

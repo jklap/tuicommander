@@ -1,7 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import "../mocks/tauri";
 
-const { mockRpc } = vi.hoisted(() => ({ mockRpc: vi.fn().mockResolvedValue(undefined) }));
+// The startup attachment-trust check (utils/attachmentTrust.ts) needs a real-shaped answer; any
+// other command resolves to `undefined`. Otherwise every initApp test logs its warning.
+const { defaultRpc, mockRpc } = vi.hoisted(() => {
+	const defaultRpc = async (name: string, _args?: unknown): Promise<unknown> =>
+		name === "get_attachment_trust_status" ? { root: "", profiles: [] } : undefined;
+	return { defaultRpc, mockRpc: vi.fn(defaultRpc) };
+});
 
 vi.mock("../../transport", async (importOriginal) => ({
 	...(await importOriginal<typeof import("../../transport")>()),
@@ -314,6 +320,7 @@ describe("initApp", () => {
 	});
 
 	afterEach(() => {
+		mockRpc.mockReset().mockImplementation(defaultRpc);
 		const watched = logWatch;
 		logWatch = undefined;
 		if (watched) expect(watched.messages.filter((message) => !watched.allowed.test(message))).toEqual([]);
@@ -329,6 +336,10 @@ describe("initApp", () => {
 		vi.spyOn(appLogger, "debug").mockImplementation(() => {});
 		const errors = vi.spyOn(appLogger, "error").mockImplementation(() => {});
 		const warnings = vi.spyOn(appLogger, "warn").mockImplementation(() => {});
+		// The startup attachment-trust check needs a real-shaped answer, not the shared `undefined`.
+		mockRpc.mockImplementation(async (name: string) =>
+			name === "get_attachment_trust_status" ? { root: "", profiles: [] } : undefined,
+		);
 		await activityStore.hydrate();
 		const owners = [
 			(await import("../../stores/mcpPopup")).mcpPopupStore,

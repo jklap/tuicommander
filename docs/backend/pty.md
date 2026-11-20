@@ -1808,6 +1808,15 @@ owner PID is provably dead. Live, reused and unknown PIDs are preserved across
 concurrent instances. The owner marker sits outside the granted directory. No cleanup visits a repository directory. Resumed tabs use
 new runtime PTY ids, so their read grants point to fresh storage.
 
+Claude asks to trust each new `--add-dir` folder, once per session. `attachments::trust` (`get_attachment_trust_status`,
+`GET /attachments/trust`) reads each Claude profile's `.claude.json` (profile discovery shared with the MCP migration,
+`agent_mcp::claude_profile_configs`) and reports whether the canonical attachments root or an ancestor has
+`projects[<path>].hasTrustDialogAccepted == true`. It is read-only by design: TUIC never writes Claude's trust store, and
+the question is never answered for any terminal, managed or not (see the first-run paragraph above). Trusting the parent silences the prompt without
+widening access; the read grant stays the per-session `--add-dir` (a sibling `pty-*` folder is still unreadable). A managed
+child gets its own new folder, so a parent's grant or trust never covers it; the parent's trust only means the child never
+sees the question. Otherwise the child stops at the dialog and reports `awaiting_input`.
+
 Suggest choices are published once when the agent is ready, including while background descendants keep the shell busy. The completion lifecycle event still waits for an idle shell and settled background work; publishing choices does not release that gate.
 
 Pending follow-up choices survive a working spinner until they are published, including a Stop-hook repaint after Claude has already emitted its idle hook. Reopening working state retracts completion but retains undelivered choices for the same input epoch; published choices and choices from a submitted previous turn are discarded. While the shell is busy, public Claude session snapshots use that same settled-completion predicate, so a retained final marker does not report completed/idle during active Claude Stop hooks. A final `suggest:` marker may share a Claude redraw with its spinner; this is not a new turn. Working evidence can still reopen an idle or delivered completion (including a blocking Stop hook or a Codex internal continuation).
