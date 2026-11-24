@@ -135,6 +135,8 @@ if [ -n "$BUILD" ]; then
         exit 1
     fi
 
+    # TODO: diff looks to be currently broken
+    unset HASH_OLDER
     if [ -n "$HASH_OLDER" ] && [ -n "$HASH" ]; then
         # TODO: can we inject it into the app??
         git log --pretty=format:'%h %s%d' "$HASH_OLDER" "$HASH" > "$APP_PATH/Contents/Resources/git.log"
@@ -261,6 +263,9 @@ fi
 
 if [ -n "$UPDATE_PLUGINS" ]; then
     echo -e "${GREEN}Updating plugins${OFF}"
+
+    # TODO: check for new plugins
+
     rsync -ahhF \
         --info=flist,progress2,stats3 \
         --delete \
@@ -280,6 +285,7 @@ if [ -n "$UPDATE_PLUGINS" ]; then
         examples/plugins/report-watcher \
         --exclude "main.test.js" \
         ~/Library/Application\ Support/com.tuic.commander/plugins/
+
 fi
 
 if [ -n "$BUILD" ]; then
@@ -292,6 +298,7 @@ if [ -n "$BUILD" ]; then
     rm -f "$APP_DEST_DIR/TUICommander.app"
     ln -s "$APP_DEST_DIR/TUICommander_${NIGHTLY}.app" "$APP_DEST_DIR/TUICommander.app"
     open "$APP_DEST_DIR"
+
     # TODO: prune old versions
 
     if [ -n "$HASH_OLDER" ] && [ -n "$HASH" ]; then
