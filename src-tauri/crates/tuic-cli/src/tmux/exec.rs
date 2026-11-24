@@ -201,6 +201,11 @@ impl Outcome {
     }
 }
 
+/// Client socket timeout for any call whose server handler runs `materialize()`
+/// (`POST /tmux/panes`, `POST /tmux/panes/{id}/materialize`). Must stay above the
+/// server's shell-readiness bound (at most 60s) with real margin.
+const PANE_MATERIALIZE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(65);
+
 /// Everything `execute` needs from a running TUICommander instance. A trait
 /// so tests can supply an in-memory fake instead of a real socket.
 pub(crate) trait TuicBackend {
@@ -374,7 +379,18 @@ impl TuicBackend for IpcBackend {
             "origin_session_id": env_origin_session(),
         });
         cwd_fields(&mut body, cwd);
-        let resp = crate::ipc::post("/tmux/panes", &body.to_string()).map_err(|e| e.to_string())?;
+        // The server-side handler runs `materialize()`, which blocks on the new
+        // shell's readiness gate (up to 15s for a zsh pane waiting on its prompt
+        // marker, clamped at 60s). The default 3s socket timeout fired first on a
+        // slow shell start (direnv, sandbox, several panes at once) and surfaced as
+        // "Resource temporarily unavailable (os error 35)" while the server still
+        // created the pane — leaving an orphan shell the agent command never reached.
+        let resp = crate::ipc::post_with_timeout(
+            "/tmux/panes",
+            &body.to_string(),
+            PANE_MATERIALIZE_TIMEOUT,
+        )
+        .map_err(|e| e.to_string())?;
         if !resp.is_success() {
             return Err(format!("Failed to create tmux pane: {}", resp.body));
         }
@@ -406,7 +422,7 @@ impl TuicBackend for IpcBackend {
                 crate::urlencod(label)
             ),
             &body.to_string(),
-            std::time::Duration::from_secs(65),
+            PANE_MATERIALIZE_TIMEOUT,
         )
         .map_err(|e| e.to_string())?;
         if !resp.is_success() {
@@ -1402,6 +1418,13 @@ mod ipc_backend_pane_id_url_encoding_tests {
         // The mock answers `{"ok":true,"tuic_session_id":"s1"}`; the trait
         // returns the parsed JSON object untouched.
         assert_eq!(result.unwrap()["tuic_session_id"], "s1");
+    }
+
+    #[test]
+    fn pane_materialize_timeout_exceeds_the_servers_readiness_bound_and_default_timeout() {
+        // Regression: create_tmux_pane used the 3s default and timed out (EAGAIN,
+        // os error 35) while the server was still waiting on the shell prompt.
+        assert!(super::PANE_MATERIALIZE_TIMEOUT > std::time::Duration::from_secs(60));
     }
 
     #[test]
