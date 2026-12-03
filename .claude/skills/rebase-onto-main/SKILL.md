@@ -1037,7 +1037,7 @@ or allow-list with a `DEFERRED (date)` reason when a port cannot be verified her
 
 **`make check` stops at the first red step, and nextest fail-fast shows only one failure.** To see
 everything, run the gate's own nextest command with `--no-fail-fast` and EXACTLY its flags
-(`TUIC_TEST_FAKE_HOME=1`, debug profile, `--features dictation`): a `--release` run produced
+(`TUIC_TEST_FAKE_HOME=1`, debug profile, `--features dictation,test-fixtures` with `TUIC_FIXTURE_FEATURES=dictation,test-fixtures`; without `test-fixtures` the ACP/MCP fixture bins are not built and ~140 tests fail with "was not built"): a `--release` run produced
 false failures (mcp call audit defaults on only in debug builds; no fake HOME breaks info/exclude
 tests). A fresh test repo made with an empty git template has no `.git/info`: production code
 writing `info/exclude` must `create_dir_all` it. Keep the personal commit last while folding fixes:
