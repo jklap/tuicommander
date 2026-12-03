@@ -1501,20 +1501,7 @@ mod tests {
 
     /// The fixture MCP server beside the unit-test binary (see the stdio client tests).
     fn fixture_server() -> std::path::PathBuf {
-        let mut fixture = std::env::current_exe().unwrap();
-        fixture.pop();
-        if fixture.file_name().is_some_and(|name| name == "deps") {
-            fixture.pop();
-        }
-        fixture.push(format!(
-            "tuic-mcp-fixture-server{}",
-            std::env::consts::EXE_SUFFIX
-        ));
-        assert!(
-            fixture.is_file(),
-            "fixture server must be built by nextest setup"
-        );
-        fixture
+        crate::test_support::fixture_bin("tuic-mcp-fixture-server")
     }
 
     fn http_server_config_disabled(name: &str, url: &str) -> UpstreamMcpServer {

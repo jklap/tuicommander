@@ -55,6 +55,11 @@ run -p tuicommander --no-default-features --lib -E 'test(=mcp_proxy::registry::t
 [ -e "$marker" ] || { echo "fixture-bins setup did not run for registry respawn" >&2; exit 1; }
 rm -f "$marker"
 
+# Catches: the registry disconnect test losing its fixture setup while respawn keeps it.
+run -p tuicommander --no-default-features --lib -E 'test(=mcp_proxy::registry::tests::disconnect_stops_a_call_in_flight_and_its_process_tree)'
+[ -e "$marker" ] || { echo "fixture-bins setup did not run for registry disconnect" >&2; exit 1; }
+rm -f "$marker"
+
 # Catches: wrapped upstream calls losing fixture setup while other consumers keep it.
 run -p tuicommander --no-default-features --lib -E 'test(=mcp_http::mcp_transport::tests::wrapped_upstream_call_preserves_nested_stdio_arguments)'
 [ -e "$marker" ] || { echo "fixture-bins setup did not run for wrapped upstream calls" >&2; exit 1; }

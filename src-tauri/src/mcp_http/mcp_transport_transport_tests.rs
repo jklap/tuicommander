@@ -99,15 +99,7 @@ async fn wrapped_upstream_call_preserves_nested_stdio_arguments() {
     use crate::mcp_upstream_config::{UpstreamMcpServer, UpstreamTransport};
     use serde_json::json;
 
-    let mut fixture = std::env::current_exe().unwrap();
-    fixture.pop();
-    if fixture.file_name().is_some_and(|name| name == "deps") {
-        fixture.pop();
-    }
-    fixture.push(format!(
-        "tuic-mcp-fixture-server{}",
-        std::env::consts::EXE_SUFFIX
-    ));
+    let fixture = crate::test_support::fixture_bin("tuic-mcp-fixture-server");
     let state = test_state();
     let registry = &state.mcp.upstream_registry;
     let (tx, mut rx) = tokio::sync::broadcast::channel(16);
@@ -7248,7 +7240,8 @@ async fn migrated_capability_denials_filter_every_public_surface_without_index_r
         let schema = handle_get_tool_schema_for_session(
             &state,
             &serde_json::json!({"tool_name":tool}),
-            caller, None,
+            caller,
+            None,
         );
         let actions = schema["inputSchema"]["properties"]["action"]["enum"]
             .as_array()
@@ -7270,7 +7263,8 @@ async fn migrated_capability_denials_filter_every_public_surface_without_index_r
         let search = handle_search_tools_for_session(
             &state,
             &serde_json::json!({"query":match tool { "agent" => "Managed peers mail", "ui" => "TUIC interaction", _ => unreachable!() }, "limit":1, "schema_byte_budget":65536}),
-            caller, None,
+            caller,
+            None,
         );
         // Multi-action tools are discovered per action: the identity query answers
         // with an allowed action, and asking for the denied action finds nothing.
@@ -7283,7 +7277,8 @@ async fn migrated_capability_denials_filter_every_public_surface_without_index_r
         let asked = handle_search_tools_for_session(
             &state,
             &serde_json::json!({"query": action.replace('_', " "), "limit": 100, "schema_byte_budget": 65536}),
-            caller, None,
+            caller,
+            None,
         );
         let leaked = std::iter::once(&asked["top_schema"])
             .chain(asked["schemas"].as_array().into_iter().flatten())

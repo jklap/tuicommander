@@ -18,8 +18,8 @@ def graph(command):
     selection = []
     while args:
         arg = args.pop(0)
-        if arg in ("--bin", "--profile"):
-            args.pop(0)  # Target/profile do not affect feature resolution.
+        if arg in ("--bin", "--profile", "--message-format"):
+            args.pop(0)  # Target/profile/output format do not affect feature resolution.
         elif arg == "--no-run":
             assert mode == "test"
         elif arg in ("--features", "-p", "--package"):
@@ -54,7 +54,14 @@ with tempfile.TemporaryDirectory(prefix="fixture-build-graph.", dir=os.environ["
     bin_dir.mkdir()
     argv = work / "argv"
     proxy = bin_dir / "cargo"
-    proxy.write_text('#!/bin/sh\nprintf "%s\\n" "$@" > "$FIXTURE_BUILD_ARGV"\n')
+    # Also answer with the compiler-artifact messages the setup script parses.
+    proxy.write_text(
+        '#!/bin/sh\nprintf "%s\\n" "$@" > "$FIXTURE_BUILD_ARGV"\n'
+        'for f in tuic-acp-fixture-agent tuic-mcp-fixture-server; do\n'
+        '  printf \'{"reason":"compiler-artifact","target":{"name":"%s","kind":["bin"]},'
+        '"profile":{"test":false},"executable":"%s"}\\n\' "$f" "$0"\n'
+        'done\n'
+    )
     proxy.chmod(0o755)
     env = dict(os.environ, PATH=str(bin_dir) + os.pathsep + os.environ["PATH"],
                FIXTURE_BUILD_ARGV=str(argv), TUIC_FIXTURE_FEATURES="dictation,test-fixtures",
