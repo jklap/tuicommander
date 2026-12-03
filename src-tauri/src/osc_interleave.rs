@@ -403,7 +403,7 @@ mod tests {
         s.extend_from_slice(b"abc");
         let mut guard = OscInterleaveGuard::default();
         assert_eq!(&*guard.filter(&s), &s[..]);
-        assert!(guard.take_held().is_empty());
+        assert_eq!(guard.take_held(), [] as [u8; 0]);
     }
 
     /// The largest write `tuic-hook` can make: ten free-text verbs, each payload at

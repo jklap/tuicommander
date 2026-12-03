@@ -3022,7 +3022,7 @@ mod tests {
             session_id,
             &cfg.path().to_string_lossy(),
         );
-        assert!(review.warnings.is_empty());
+        assert_eq!(review.warnings, [] as [std::string::String; 0]);
         let file = review.files.iter().find(|f| f.abs_path == abs).unwrap();
         assert_eq!(file.base_source, BaseSource::CreatedInSession);
     }
@@ -3059,7 +3059,7 @@ mod tests {
             &cfg.path().to_string_lossy(),
         );
         assert_eq!(review.steps.len(), 1);
-        assert!(review.warnings.is_empty());
+        assert_eq!(review.warnings, [] as [std::string::String; 0]);
     }
 
     #[test]
@@ -3078,7 +3078,7 @@ mod tests {
             &cfg.path().to_string_lossy(),
         );
         assert_eq!(review.steps.len(), 1);
-        assert!(!review.warnings.is_empty());
+        assert_ne!(review.warnings, [] as [std::string::String; 0]);
     }
 
     #[test]
@@ -5013,7 +5013,7 @@ mod tests {
             r1.files[0].revision, r2.files[0].revision,
             "unchanged content must produce the same revision"
         );
-        assert!(!r1.files[0].revision.is_empty());
+        assert_ne!(r1.files[0].revision, "");
 
         // A further edit to the same file must change the revision.
         std::fs::write(&abs, "X\n").unwrap();

@@ -701,7 +701,7 @@ mod tests {
         ] {
             let o = run(&argv, &backend);
             assert_eq!(o.exit, 0);
-            assert!(o.stdout.is_empty());
+            assert_eq!(o.stdout, Vec::<String>::new());
         }
     }
 
@@ -733,7 +733,7 @@ mod tests {
         ] {
             let o = run(&argv, &backend);
             assert_eq!(o.exit, 0);
-            assert!(o.stdout.is_empty());
+            assert_eq!(o.stdout, Vec::<String>::new());
         }
         assert!(backend.accent_color_calls.borrow().is_empty());
     }
@@ -751,7 +751,7 @@ mod tests {
             &backend,
         );
         assert_eq!(o.exit, 0);
-        assert!(o.stdout.is_empty());
+        assert_eq!(o.stdout, Vec::<String>::new());
         assert!(backend.layout_requests.borrow().is_empty());
     }
 
@@ -873,7 +873,7 @@ mod tests {
         let backend = FakeBackend::default();
         let o = run(&s(&["totally-made-up"]), &backend);
         assert_eq!(o.exit, 1);
-        assert!(!o.stderr.is_empty());
+        assert_ne!(o.stderr, Vec::<String>::new());
     }
 
     #[test]
@@ -881,7 +881,7 @@ mod tests {
         let backend = FakeBackend::default();
         let o = run(&s(&["resize-pane", "-Z", "-t", "%1"]), &backend);
         assert_eq!(o.exit, 0);
-        assert!(o.stdout.is_empty());
+        assert_eq!(o.stdout, Vec::<String>::new());
     }
 
     #[test]
@@ -979,7 +979,7 @@ mod tests {
             &backend,
         );
         assert_eq!(o.exit, 1);
-        assert!(!o.stderr.is_empty());
+        assert_ne!(o.stderr, Vec::<String>::new());
     }
 
     #[test]
@@ -1163,11 +1163,11 @@ mod tests {
         );
         // ...but label B's session and topology are completely untouched.
         assert_eq!(backend.sessions.borrow().len(), 1);
-        assert!(
-            !backend.topology.borrow()[LABEL_B]["sessions"]
+        assert_ne!(
+            backend.topology.borrow()[LABEL_B]["sessions"]
                 .as_array()
-                .unwrap()
-                .is_empty()
+                .unwrap(),
+            &Vec::<serde_json::Value>::new()
         );
     }
 
@@ -1242,7 +1242,7 @@ mod tests {
 
         let o = run(&s(&["kill-session"]), &backend);
         assert_eq!(o.exit, 1);
-        assert!(!o.stderr.is_empty());
+        assert_ne!(o.stderr, Vec::<String>::new());
     }
 
     #[test]

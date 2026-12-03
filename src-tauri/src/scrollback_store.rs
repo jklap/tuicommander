@@ -438,7 +438,7 @@ mod tests {
         capture_session(&state, "sess-1", "tuic-1", 1000, 999);
 
         let loaded = load("tuic-1").expect("capture should have saved a file");
-        assert!(!loaded.lines.is_empty());
+        assert_ne!(loaded.lines, [] as [tuic_terminal::vt_log::LogLine; 0]);
         assert_eq!(loaded.saved_at_ms, 999);
     }
 

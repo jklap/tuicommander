@@ -186,7 +186,7 @@ mod tests {
         let font = FontFace::bundled();
         let face = sample_face(FaceState::Working, "tc-7", "refactor");
         let jpeg = render_face_jpeg(&font, &face, 64, 90);
-        assert!(!jpeg.is_empty());
+        assert_ne!(jpeg, [] as [u8; 0]);
         // SOI / EOI markers — the two bytes every valid JPEG stream starts
         // and ends with. This is the cheapest possible guard against ever
         // handing a truncated/corrupt buffer to the device: the M18's own
@@ -258,6 +258,6 @@ mod tests {
         let font = FontFace::bundled();
         let face = KeyFace::empty();
         let jpeg = render_face_jpeg(&font, &face, 64, 90);
-        assert!(!jpeg.is_empty());
+        assert_ne!(jpeg, [] as [u8; 0]);
     }
 }
