@@ -490,7 +490,10 @@ mod activity_tests {
             "an expired claim no longer counts even before the sweep"
         );
         assert_eq!(expire_remote_claims(&state), 1);
-        assert!(remote_viewers_for_test(&state, "s1").is_empty());
+        assert_eq!(
+            remote_viewers_for_test(&state, "s1"),
+            [] as [std::string::String; 0]
+        );
         assert!(!state.is_session_visible("s1"));
         assert_eq!(expire_remote_claims(&state), 0);
         crate::pty::close_pty_core(&state, "s1", false);

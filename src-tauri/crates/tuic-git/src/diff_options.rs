@@ -363,7 +363,7 @@ mod tests {
 
         // Without the option, the same two strings DO differ.
         let (body2, add2, del2) = unified_diff(old, new, 3, DiffOptions::default());
-        assert!(!body2.is_empty());
+        assert_ne!(body2, "");
         assert_eq!((add2, del2), (1, 1));
     }
 

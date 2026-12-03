@@ -1521,7 +1521,7 @@ mod tests {
             .expect("request_session_token's body match")
             + marker.len();
         let prefix = &consumer[start..start + consumer[start..].find('"').unwrap()];
-        assert!(!prefix.is_empty());
+        assert_ne!(prefix, "");
         let middleware = include_str!("mcp_http/auth.rs");
         assert!(
             middleware.contains(&format!("unauthorized_response(\"{prefix}")),

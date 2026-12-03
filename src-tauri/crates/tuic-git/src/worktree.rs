@@ -8352,7 +8352,7 @@ mod tests {
     fn windows_hook_path_keeps_quoted_entries_whole_and_drops_empty_ones() {
         let hook = windows_hook_path(r#"C:\Git\cmd;;"C:\My;Tools\bin";C:\Other;"#);
         assert_eq!(hook.path, r#"C:\Git\cmd;"C:\My;Tools\bin";C:\Other"#);
-        assert!(hook.dropped.is_empty());
+        assert_eq!(hook.dropped, [] as [std::string::String; 0]);
         // A quoted and an unquoted spelling of one directory are one entry.
         assert_eq!(
             windows_hook_path(r#""C:\Tools";C:\tools\"#).path,

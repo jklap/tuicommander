@@ -1265,7 +1265,7 @@ mod tests {
         let live: HashSet<String> = ["uuid-live".to_string(), "uuid-dead".to_string()]
             .into_iter()
             .collect();
-        assert!(reconcile(&mut t, &live).is_empty());
+        assert_eq!(reconcile(&mut t, &live), [] as [std::string::String; 0]);
     }
 
     #[test]
@@ -1468,7 +1468,10 @@ mod tests {
         )
         .await;
 
-        assert!(renames(&mut rx).is_empty());
+        assert_eq!(
+            renames(&mut rx),
+            [] as [(std::option::Option<std::string::String>, bool); 0]
+        );
         let entry = state.session_maps.sessions.get(&tuic_id).unwrap();
         assert_eq!(entry.lock().display_name.as_deref(), Some("mine"));
         drop(entry);
@@ -1492,7 +1495,10 @@ mod tests {
         )
         .await;
 
-        assert!(renames(&mut rx).is_empty());
+        assert_eq!(
+            renames(&mut rx),
+            [] as [(std::option::Option<std::string::String>, bool); 0]
+        );
         assert_eq!(
             pane_session(&state, &label, &pane_id).0.as_deref(),
             Some("build")
@@ -3591,7 +3597,10 @@ mod tests {
             Some(lead_session.as_str())
         );
         assert_eq!(lead_of_teammate(&state, &lead_session), None);
-        assert!(teammate_session_ids(&state, "someone-else").is_empty());
+        assert_eq!(
+            teammate_session_ids(&state, "someone-else"),
+            [] as [std::string::String; 0]
+        );
     }
 
     #[tokio::test]

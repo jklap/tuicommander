@@ -507,7 +507,7 @@ mod state {
                 original.process(format!("\x1b[92;104mline {i}\x1b[0m\r\n").as_bytes());
             }
             let (lines, _) = original.lines_since_owned(0, usize::MAX);
-            assert!(!lines.is_empty());
+            assert_ne!(lines, Vec::new());
 
             assert_eq!(lines, round_trip_through_ansi(&lines));
         }
@@ -519,7 +519,7 @@ mod state {
                 original.process(format!("\x1b[38;5;196mline {i}\x1b[0m\r\n").as_bytes());
             }
             let (lines, _) = original.lines_since_owned(0, usize::MAX);
-            assert!(!lines.is_empty());
+            assert_ne!(lines, Vec::new());
             assert!(
                 lines
                     .iter()
@@ -538,7 +538,7 @@ mod state {
                 );
             }
             let (lines, _) = original.lines_since_owned(0, usize::MAX);
-            assert!(!lines.is_empty());
+            assert_ne!(lines, Vec::new());
             assert!(lines.iter().any(|l| {
                 l.spans
                     .iter()
@@ -555,7 +555,7 @@ mod state {
                 original.process(format!("\x1b[3;4mline {i}\x1b[0m\r\n").as_bytes());
             }
             let (lines, _) = original.lines_since_owned(0, usize::MAX);
-            assert!(!lines.is_empty());
+            assert_ne!(lines, Vec::new());
             assert!(
                 lines
                     .iter()

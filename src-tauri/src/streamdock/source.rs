@@ -243,12 +243,12 @@ mod tests {
             .find(|s| s.session_id == "s5")
             .expect("session present");
         assert!(!snap.choice_prompt_pending);
-        assert!(snap.choice_prompt_options.is_empty());
+        assert_eq!(snap.choice_prompt_options, [] as [std::string::String; 0]);
     }
 
     #[test]
     fn snapshot_on_an_empty_state_is_an_empty_vec() {
         let src = source();
-        assert!(src.snapshot().is_empty());
+        assert_eq!(src.snapshot(), [] as [tuic_streamdock::SessionSnapshot; 0]);
     }
 }

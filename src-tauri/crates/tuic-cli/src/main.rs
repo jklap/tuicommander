@@ -2806,7 +2806,7 @@ mod tests {
     #[test]
     fn resolve_open_here_paths_drops_nonexistent_paths() {
         let resolved = resolve_open_here_paths(&["/definitely/not/here/at/all".to_string()]);
-        assert!(resolved.is_empty());
+        assert_eq!(resolved, Vec::<String>::new());
     }
 
     #[test]
@@ -2858,6 +2858,6 @@ mod tests {
 
     #[test]
     fn resolve_open_here_paths_empty_input_is_empty_output() {
-        assert!(resolve_open_here_paths(&[]).is_empty());
+        assert_eq!(resolve_open_here_paths(&[]), Vec::<String>::new());
     }
 }

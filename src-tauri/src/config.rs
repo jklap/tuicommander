@@ -9261,7 +9261,10 @@ mod tests {
         assert_eq!(loaded.indicator_overrides[1].id, "pr.conflict");
         assert_eq!(loaded.indicator_overrides[1].icon, None);
 
-        assert!(AppConfig::default().indicator_overrides.is_empty());
+        assert_eq!(
+            AppConfig::default().indicator_overrides,
+            [] as [crate::config::IndicatorOverride; 0]
+        );
     }
 
     #[test]
@@ -10492,7 +10495,7 @@ mod tests {
             resolve_copy_settings_from(&settings, &defaults, None, "/unknown-repo");
         assert!(copy_ignored);
         assert!(copy_untracked);
-        assert!(copy_paths.is_empty());
+        assert_eq!(copy_paths, [] as [crate::config::CopyPathEntry; 0]);
     }
 
     // --- Vault-backed secrets: failure must never look like absence (#488-5576) ---

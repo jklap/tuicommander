@@ -348,7 +348,7 @@ mod tests {
         assert!(both.contains(&"ignored.txt".to_string()));
 
         let neither = enumerate_git_paths(dir.path(), false, false);
-        assert!(neither.is_empty());
+        assert_eq!(neither, [] as [std::string::String; 0]);
     }
 
     #[test]
@@ -377,7 +377,10 @@ mod tests {
         )
         .unwrap();
         std::fs::write(dir.path().join("stray.txt"), "x").unwrap();
-        assert!(enumerate_git_paths(dir.path(), true, true).is_empty());
+        assert_eq!(
+            enumerate_git_paths(dir.path(), true, true),
+            [] as [std::string::String; 0]
+        );
     }
 
     #[test]
@@ -433,7 +436,7 @@ mod tests {
 
         assert_eq!(summary.copied, 1);
         assert_eq!(summary.total, 1);
-        assert!(summary.errors.is_empty());
+        assert_eq!(summary.errors, [] as [std::string::String; 0]);
         assert_eq!(ticks, vec![(1, 1)]);
         assert_eq!(
             std::fs::read_to_string(dest.path().join(".env")).unwrap(),

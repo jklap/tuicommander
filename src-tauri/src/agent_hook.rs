@@ -1145,7 +1145,7 @@ mod tests {
                 .iter()
                 .flat_map(|(_, specs)| specs.iter().map(shell_spec_command)),
         );
-        assert!(!all_commands.is_empty());
+        assert_ne!(all_commands, [] as [std::string::String; 0]);
 
         for cmd in all_commands {
             let mut child = Command::new("sh")
@@ -1574,7 +1574,7 @@ mod tests {
                     code, 0,
                     "must exit 0 even if tuic-hook isn't installed yet: {cmd}"
                 );
-                assert!(written.is_empty());
+                assert_eq!(written, [] as [u8; 0]);
             }
         }
 

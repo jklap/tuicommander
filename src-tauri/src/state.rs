@@ -7739,7 +7739,10 @@ mod tests {
 
         set_visible_for_viewer(&state, "s1", false, false, LEGACY_VIEWER_ID);
         assert!(!state.is_session_visible("s1"));
-        assert!(crate::background_mode::hidden::remote_viewers_for_test(&state, "s1").is_empty());
+        assert_eq!(
+            crate::background_mode::hidden::remote_viewers_for_test(&state, "s1"),
+            [] as [std::string::String; 0]
+        );
     }
 
     /// Security review, 2026-09-21: `viewer_id` is client-supplied and

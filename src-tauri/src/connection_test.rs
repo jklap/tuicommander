@@ -986,7 +986,7 @@ mod tests {
         let ConnectionTestResult::Unreachable { reason } = result else {
             panic!("expected Unreachable, got {result:?}");
         };
-        assert!(!reason.is_empty());
+        assert_ne!(reason, "");
         assert!(!reason.contains("URL_SECRET_1457"), "{reason}");
         assert!(!reason.contains("PASSWORD_SECRET_1457"), "{reason}");
     }

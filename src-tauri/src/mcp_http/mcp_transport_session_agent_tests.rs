@@ -4838,7 +4838,7 @@ fn finalize_claude_defers_for_mcp_bind_when_requested() {
     // contract should still be well-defined here).
     let (argv, deferred, deferred_mcp_bind) =
         finalize_spawn_args("codex", &merged, "the real task", true);
-    assert!(argv.is_empty());
+    assert_eq!(argv, [] as [std::string::String; 0]);
     assert_eq!(deferred.as_deref(), Some("the real task"));
     assert!(deferred_mcp_bind.is_none());
 }

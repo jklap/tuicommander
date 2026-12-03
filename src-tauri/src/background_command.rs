@@ -496,7 +496,7 @@ mod tests {
         );
         // No explicit shell: the default is answered for, whatever it is.
         let default = run_command_shell_support(None);
-        assert!(!default.shell.is_empty());
+        assert_ne!(default.shell, "");
         // A blank setting counts as none.
         assert_eq!(run_command_shell_support(Some("  ".into())), default);
     }

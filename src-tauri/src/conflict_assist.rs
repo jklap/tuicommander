@@ -1048,7 +1048,7 @@ mod tests {
             stdout(&f.work, &["config", "branch.feature.merge"]),
             "refs/heads/feature"
         );
-        assert!(!local.is_empty());
+        assert_ne!(local, "");
     }
 
     // Catches: a fork PR from a branch named like one the user already has (`main`, the

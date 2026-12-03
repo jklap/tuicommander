@@ -8035,7 +8035,7 @@ mod tests {
     fn kitty_quiet_level_1_suppresses_only_ok() {
         let mut grid = TerminalGrid::new(24, 80, 0);
         grid.process(b"\x1b_Ga=q,i=1,q=1\x1b\\");
-        assert!(grid.drain_pty_write_events().is_empty());
+        assert_eq!(grid.drain_pty_write_events(), Vec::<String>::new());
 
         grid.process(b"\x1b_Ga=p,i=999,q=1\x1b\\");
         assert_eq!(
@@ -8489,7 +8489,7 @@ mod tests {
     fn kitty_apc_without_g_marker_is_ignored() {
         let mut grid = TerminalGrid::new(24, 80, 0);
         grid.process(b"\x1b_not-kitty-at-all\x1b\\hello");
-        assert!(grid.drain_pty_write_events().is_empty());
+        assert_eq!(grid.drain_pty_write_events(), Vec::<String>::new());
         assert_eq!(grid.get_row_text(0).trim_end(), "hello");
     }
 

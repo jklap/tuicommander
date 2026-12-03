@@ -4708,7 +4708,13 @@ mod tests {
 
         disconnect(&state, &id);
 
-        assert!(state.tunnel_manager.list().is_empty());
+        assert_eq!(
+            state.tunnel_manager.list(),
+            [] as [(
+                std::string::String,
+                crate::tunnels::supervisor::TunnelStatus
+            ); 0]
+        );
         assert_eq!(state.remote.status_of(&id), RemoteStatus::Disconnected);
     }
 
@@ -4731,7 +4737,10 @@ mod tests {
         assert_eq!(state.remote.status_of(&id), RemoteStatus::Disconnected);
         assert!(state.remote.base_url(&id).is_none());
         assert!(state.remote.token(&id).is_none());
-        assert!(state.remote.snapshot().is_empty());
+        assert_eq!(
+            state.remote.snapshot(),
+            [] as [crate::remote_runtime::RemoteConnectionStatus; 0]
+        );
     }
 
     /// Catches: a later poll answered with a non-OK status not turning the
@@ -5409,7 +5418,13 @@ mod tests {
         );
         assert_eq!(state.remote.status_of(&id), RemoteStatus::Error);
         assert!(state.remote.base_url(&id).is_none());
-        assert!(state.tunnel_manager.list().is_empty());
+        assert_eq!(
+            state.tunnel_manager.list(),
+            [] as [(
+                std::string::String,
+                crate::tunnels::supervisor::TunnelStatus
+            ); 0]
+        );
         teardown(&state, &id);
     }
 

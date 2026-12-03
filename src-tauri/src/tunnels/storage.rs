@@ -372,10 +372,9 @@ compression = false
         assert!(!migrated.ssh.compression);
         assert!(migrated.auto_connect);
 
-        assert!(
-            ProfileStore::migrate_legacy_global_profiles(&app)
-                .unwrap()
-                .is_empty()
+        assert_eq!(
+            ProfileStore::migrate_legacy_global_profiles(&app).unwrap(),
+            [] as [std::path::PathBuf; 0]
         );
         assert_eq!(std::fs::read_to_string(&legacy_path).unwrap(), rewritten);
     }
@@ -404,10 +403,9 @@ compression = false
     #[test]
     fn migrating_without_a_tunnels_dir_is_a_no_op() {
         let tmp = TempDir::new().unwrap();
-        assert!(
-            ProfileStore::migrate_legacy_global_profiles(&app_data(&tmp))
-                .unwrap()
-                .is_empty()
+        assert_eq!(
+            ProfileStore::migrate_legacy_global_profiles(&app_data(&tmp)).unwrap(),
+            [] as [std::path::PathBuf; 0]
         );
     }
 }

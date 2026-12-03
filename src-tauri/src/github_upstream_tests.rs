@@ -344,7 +344,14 @@ fn watched_upstreams_come_from_the_remote_the_cache_or_both_without_duplicates()
 
     // Nothing known: nothing to watch.
     let plain = repo_with_remotes(&[("origin", FORK)]);
-    assert!(watched_upstreams(&state, &account, &repos_at(&plain)).is_empty());
+    assert_eq!(
+        watched_upstreams(&state, &account, &repos_at(&plain)),
+        [] as [(
+            std::string::String,
+            std::string::String,
+            std::string::String
+        ); 0]
+    );
 
     // The remote alone.
     let with_remote = repo_with_remotes(&[("origin", FORK), ("upstream", UPSTREAM)]);
@@ -392,12 +399,26 @@ fn watched_upstreams_come_from_the_remote_the_cache_or_both_without_duplicates()
         .git_cache
         .github_repo_parents
         .insert(key("me", "hello"), None);
-    assert!(watched_upstreams(&state, &account, &repos_at(&plain)).is_empty());
+    assert_eq!(
+        watched_upstreams(&state, &account, &repos_at(&plain)),
+        [] as [(
+            std::string::String,
+            std::string::String,
+            std::string::String
+        ); 0]
+    );
     state
         .git_cache
         .github_repo_parents
         .insert(key("me", "hello"), Some("ME/Hello".into()));
-    assert!(watched_upstreams(&state, &account, &repos_at(&plain)).is_empty());
+    assert_eq!(
+        watched_upstreams(&state, &account, &repos_at(&plain)),
+        [] as [(
+            std::string::String,
+            std::string::String,
+            std::string::String
+        ); 0]
+    );
 }
 
 #[test]
@@ -466,8 +487,9 @@ fn a_parent_the_upstream_remote_already_covers_is_not_polled_twice() {
     let response = serde_json::json!({"data": {
         "r0": {"isFork": true, "parent": {"nameWithOwner": "org/hello"}},
     }});
-    assert!(
-        learn_fork_parents(&state, &account, &repos, &aliases(1), &watched, &response).is_empty()
+    assert_eq!(
+        learn_fork_parents(&state, &account, &repos, &aliases(1), &watched, &response),
+        [] as [(String, String, String); 0]
     );
     // ...but it is still remembered for next time.
     assert!(
@@ -882,7 +904,7 @@ async fn an_expired_snapshot_is_repolled_before_choosing_a_pr_target() {
     .await
     .unwrap();
     assert_eq!(again, resolved);
-    assert!(queries(&mut fixture).is_empty());
+    assert_eq!(queries(&mut fixture), [] as [std::string::String; 0]);
     // Without a hint the same lookup is refused: the number was only found upstream.
     assert!(
         resolve_pr_target(&fixture.state, &account, &path, 42, None, "me", "hello")
@@ -961,7 +983,7 @@ async fn a_checkout_with_nothing_upstream_never_repolls_for_an_action() {
         .await
         .unwrap();
     assert_eq!(resolved, ("me".to_string(), "hello".to_string()));
-    assert!(queries(&mut fixture).is_empty());
+    assert_eq!(queries(&mut fixture), [] as [std::string::String; 0]);
     fixture.close().await;
 }
 
@@ -1020,7 +1042,7 @@ async fn no_hint_or_the_bound_repo_stays_on_the_bound_repo_without_a_poll() {
             .unwrap();
         assert_eq!(got, ("me".to_string(), "hello".to_string()), "{hint:?}");
     }
-    assert!(queries(&mut fixture).is_empty());
+    assert_eq!(queries(&mut fixture), [] as [std::string::String; 0]);
     fixture.close().await;
 }
 
@@ -1062,7 +1084,7 @@ async fn an_unknown_upstream_is_learned_by_one_repoll() {
     .await
     .unwrap();
     assert_eq!(again, got);
-    assert!(queries(&mut fixture).is_empty());
+    assert_eq!(queries(&mut fixture), [] as [std::string::String; 0]);
     fixture.close().await;
 }
 
@@ -1308,7 +1330,10 @@ async fn a_number_shared_by_both_repos_acts_only_where_the_caller_says() {
         .await
         .unwrap_err();
     assert!(err.contains("not one of this checkout's watched"), "{err}");
-    assert!(rest_seen(&mut h).is_empty());
+    assert_eq!(
+        rest_seen(&mut h),
+        [] as [(std::string::String, std::string::String); 0]
+    );
     h.fixture.close().await;
 }
 
@@ -1535,7 +1560,7 @@ async fn a_repoll_honours_the_hide_drafts_setting() {
         )
         .await;
         let sent = queries(&mut fixture);
-        assert!(!sent.is_empty());
+        assert_ne!(sent, [] as [std::string::String; 0]);
         assert_eq!(
             sent[0].contains("-is:draft"),
             hide,
