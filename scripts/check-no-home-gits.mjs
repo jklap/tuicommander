@@ -42,6 +42,11 @@ const ALLOWED = new Map([
 	["scripts/publish-snapshot.py", "--tool defaults to the orchestrator's release snapshot tool; overridable"],
 	["scripts/test_release_targets.py", "locates the orchestrator's release snapshot tool, as publish-snapshot.py does"],
 	["scripts/workflow-e2e/live-sandbox-trial.sh", "sources the orchestrator's .env (credentials live there); the output dir is temp-dir based"],
+	// DEFERRED (2026-12-03) — both arrived with main's 2.1.2 release, after this guard was written.
+	// Neither writes test scratch under Gits by accident, but switching them to the caller's temp
+	// root changes where their evidence lands and needs a run of each tool to verify.
+	["scripts/check-toast-stack-layout.py", "locates the maintainer's browser-stealth wrapper tool under Gits; not test scratch"],
+	["scripts/workflow-live.sh", "opt-in live suite writes its evidence under ~/Gits/.tmp/wf-live; maintainer tooling"],
 ]);
 
 const HOME_PATTERNS = [

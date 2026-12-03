@@ -168,7 +168,7 @@ it("keeps a failed send retryable on its session after the connection is replace
 
 		// The process dies while the prompt request is in flight.
 		client.prompt.mockRejectedValueOnce({ code: "transport", message: "ACP connection closed" });
-		const file = { name: "notes.md", path: "/tmp/notes.md" };
+		const file = { name: "notes.md", path: "/attachments/notes.md" };
 		await chat.send("Original payload", [], [file]);
 		await settle();
 		expect(chat.sendingPrompts().map((prompt) => [prompt.text, prompt.failed])).toEqual([["Original payload", true]]);
