@@ -4600,7 +4600,7 @@ fn ego_default_spawn_keeps_one_interactive_positional_prompt() {
         "quotes ' \" and $HOME;\nUnicode: café {prompt}",
         "",
     ] {
-        let (argv, deferred) = compose_mcp_spawn_args(McpSpawnArgs {
+        let (argv, deferred, deferred_for_mcp_bind) = compose_mcp_spawn_args(McpSpawnArgs {
             agent_type: &resolved.agent_type,
             args: &template,
             prompt,
@@ -4608,10 +4608,12 @@ fn ego_default_spawn_keeps_one_interactive_positional_prompt() {
             print_mode: false,
             output_format: None,
             default_template: true,
+            defer_for_mcp_bind: false,
         })
         .unwrap();
         assert_eq!(argv, [prompt], "prompt={prompt:?}");
         assert_eq!(deferred, None, "prompt={prompt:?}");
+        assert_eq!(deferred_for_mcp_bind, None);
     }
 }
 
@@ -4619,7 +4621,7 @@ fn ego_default_spawn_keeps_one_interactive_positional_prompt() {
 #[test]
 fn ego_default_spawn_merges_model_without_claude_output_flags() {
     let template = crate::agent::default_prompt_args("ego").unwrap();
-    let (argv, deferred) = compose_mcp_spawn_args(McpSpawnArgs {
+    let (argv, deferred, deferred_for_mcp_bind) = compose_mcp_spawn_args(McpSpawnArgs {
         agent_type: "ego",
         args: &template,
         prompt: "perform the task",
@@ -4627,10 +4629,12 @@ fn ego_default_spawn_merges_model_without_claude_output_flags() {
         print_mode: true,
         output_format: Some("json"),
         default_template: true,
+        defer_for_mcp_bind: false,
     })
     .unwrap();
     assert_eq!(argv, ["perform the task", "--model", "ollama/qwen3"]);
     assert_eq!(deferred, None);
+    assert_eq!(deferred_for_mcp_bind, None);
 }
 
 // Catches: adding the fallback overrides an explicit headless choice or drops flags-only tasks.
@@ -4642,7 +4646,7 @@ fn ego_explicit_spawn_args_remain_authoritative() {
         (vec![], vec!["perform the task"]),
     ] {
         let args = args.into_iter().map(String::from).collect::<Vec<_>>();
-        let (argv, deferred) = compose_mcp_spawn_args(McpSpawnArgs {
+        let (argv, deferred, deferred_for_mcp_bind) = compose_mcp_spawn_args(McpSpawnArgs {
             agent_type: "ego",
             args: &args,
             prompt: "perform the task",
@@ -4650,10 +4654,12 @@ fn ego_explicit_spawn_args_remain_authoritative() {
             print_mode: false,
             output_format: None,
             default_template: false,
+            defer_for_mcp_bind: false,
         })
         .unwrap();
         assert_eq!(argv, expected);
         assert_eq!(deferred, None);
+        assert_eq!(deferred_for_mcp_bind, None);
     }
 }
 
