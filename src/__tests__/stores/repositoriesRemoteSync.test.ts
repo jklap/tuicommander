@@ -255,9 +255,9 @@ describe("repositoriesStore remote sync", () => {
 			await store.hydrate();
 			await vi.advanceTimersByTimeAsync(0);
 			const workspace = unwrap(store.get("/untouched")!.workspaces.main);
-			const metadata = workspace.savedTerminals;
+			const metadata = workspace.savedTerminalsByClient;
 			let reads = 0;
-			Object.defineProperty(workspace, "savedTerminals", {
+			Object.defineProperty(workspace, "savedTerminalsByClient", {
 				configurable: true,
 				enumerable: true,
 				get: () => {
@@ -769,7 +769,9 @@ describe("repositoriesStore remote sync", () => {
 	});
 
 	it("logs and does not crash when the remote re-read itself fails", async () => {
-		const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+		// The re-read now belongs to the shared settings-refresh owner, which reports a
+		// failed reload as a `config` warning rather than a `store` error.
+		const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
 		let loadCount = 0;
 		mockInvoke.mockImplementation((command: string) => {
 			if (command === "load_repositories") {
@@ -786,10 +788,10 @@ describe("repositoriesStore remote sync", () => {
 			await store.hydrate();
 			await broadcast();
 
-			expect(errorSpy).toHaveBeenCalledWith("[store]", "Failed to re-read repositories after a remote change");
+			expect(warnSpy).toHaveBeenCalledWith("[config]", "Settings reload failed");
 		});
 
-		errorSpy.mockRestore();
+		warnSpy.mockRestore();
 	});
 
 	it("resets remote-sync state on a failed listener registration, so a later hydrate can retry", async () => {
