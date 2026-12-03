@@ -193,7 +193,11 @@ check: test-shell check-desktop-embedding
 # meson + ninja), which Tauri dev/release builds always enable.
 	@cd src-tauri && ../scripts/with-test-tmp.sh $(RTK) cargo clippy --workspace --exclude bm25 --all-targets --features dictation --release -- -D warnings && echo "  clippy ✓"
 # TUIC_FIXTURE_FEATURES makes the nextest fixture setup build the same graph.
-	@cd src-tauri && ulimit -n 10240 && TUIC_TEST_FAKE_HOME=1 TUIC_FIXTURE_FEATURES=dictation ../scripts/with-test-tmp.sh $(RTK) cargo nextest run --workspace --features dictation && TUIC_TEST_FAKE_HOME=1 ../scripts/with-test-tmp.sh $(RTK) cargo test --doc --workspace --features dictation -q && echo "  rust tests ✓"
+# It MUST include test-fixtures: the tuic-acp-fixture-agent / tuic-mcp-fixture-server
+# [[bin]]s have required-features = ["test-fixtures"], so without it they are silently
+# not built and ~140 ACP/MCP-proxy/workflow tests fail with "... was not built".
+# Same value as CI (.github/workflows/ci.yml).
+	@cd src-tauri && ulimit -n 10240 && TUIC_TEST_FAKE_HOME=1 TUIC_FIXTURE_FEATURES=dictation,test-fixtures ../scripts/with-test-tmp.sh $(RTK) cargo nextest run --workspace --features dictation,test-fixtures && TUIC_TEST_FAKE_HOME=1 ../scripts/with-test-tmp.sh $(RTK) cargo test --doc --workspace --features dictation -q && echo "  rust tests ✓"
 # One coverage-instrumented run: it enforces vitest.config.ts's coverage floors
 # (coverage.thresholds) as well as the tests, instead of running vitest twice.
 # The filter keeps failures, threshold errors and the summaries; leak traces

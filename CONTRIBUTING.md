@@ -65,7 +65,7 @@ make check  # every gate CI enforces
 `tsc --noEmit`, Biome, the architecture cycle checks, the plugin capability doc
 sync check, `cargo fmt --check`, `cargo clippy --workspace --exclude bm25
 --all-targets --features dictation --release -- -D warnings`,
-`cargo nextest run --workspace --features dictation` plus doctests, Vitest, the plugin tests,
+`cargo nextest run --workspace --features dictation,test-fixtures` plus doctests, Vitest, the plugin tests,
 `pnpm audit`, and `cargo audit`.
 
 Cargo owns the executables in `src-tauri/target/`: sidecar staging never
