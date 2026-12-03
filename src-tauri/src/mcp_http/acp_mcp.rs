@@ -1275,16 +1275,7 @@ mod tests {
                 .join("\n"),
         )
         .unwrap();
-        let executable = std::env::current_exe()
-            .unwrap()
-            .parent()
-            .unwrap()
-            .parent()
-            .unwrap()
-            .join(format!(
-                "tuic-acp-fixture-agent{}",
-                std::env::consts::EXE_SUFFIX
-            ));
+        let executable = crate::test_support::fixture_bin("tuic-acp-fixture-agent");
         assert!(
             executable.is_file(),
             "fixture agent must be built by nextest setup"

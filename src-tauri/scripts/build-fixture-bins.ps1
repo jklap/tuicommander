@@ -12,5 +12,16 @@ if ($env:CARGO_LLVM_COV -eq '1') {
     if (-not $env:LLVM_PROFILE_FILE) { throw 'llvm-cov must provide its profile output path' }
     $cargoArgs += @('--target-dir', (Split-Path -Parent $env:LLVM_PROFILE_FILE))
 }
-cargo @cargoArgs
-if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+# Cargo 1.100 changed the intermediate build-directory layout and documents that
+# tools must read artifact paths from its JSON messages. fixture-bin-env.py turns
+# the fixtures' `compiler-artifact` messages into NEXTEST_ENV entries.
+$cargoArgs += @('--message-format', 'json-render-diagnostics')
+$json = [System.IO.Path]::GetTempFileName()
+try {
+    cargo @cargoArgs | Out-File -FilePath $json -Encoding utf8
+    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+    python (Join-Path $PSScriptRoot 'fixture-bin-env.py') $json
+    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+} finally {
+    Remove-Item -LiteralPath $json -Force -ErrorAction SilentlyContinue
+}

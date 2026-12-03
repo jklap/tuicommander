@@ -11723,16 +11723,7 @@ mod tests {
         // The nextest `fixture-bins-unix`/`-windows` setup scripts
         // (`.config/nextest.toml`) build this [[bin]] once before the run
         // starts; `cargo nextest run --lib` never builds it on its own.
-        let executable = std::env::current_exe()
-            .unwrap()
-            .parent()
-            .unwrap()
-            .parent()
-            .unwrap()
-            .join(format!(
-                "tuic-acp-fixture-agent{}",
-                std::env::consts::EXE_SUFFIX
-            ));
+        let executable = crate::test_support::fixture_bin("tuic-acp-fixture-agent");
         assert!(
             executable.is_file(),
             "fixture agent missing: {}",

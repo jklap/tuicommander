@@ -9,6 +9,11 @@ mkdir -p "$work/bin"
 cat > "$work/bin/cargo" <<'EOF'
 #!/bin/sh
 printf '%s\n' "$@" > "$FIXTURE_BUILD_ARGV"
+# Cargo's --message-format=json: one compiler-artifact message per fixture bin.
+# $0 is a real file, which is all the setup script's parser checks.
+for fixture in tuic-acp-fixture-agent tuic-mcp-fixture-server; do
+  printf '{"reason":"compiler-artifact","target":{"name":"%s","kind":["bin"]},"profile":{"test":false},"executable":"%s"}\n' "$fixture" "$0"
+done
 exit "${FIXTURE_BUILD_EXIT:-0}"
 EOF
 chmod +x "$work/bin/cargo"
@@ -32,21 +37,21 @@ for shell in sh pwsh; do
   fi
   unset TUIC_FIXTURE_FEATURES FIXTURE_BUILD_EXIT CARGO_LLVM_COV LLVM_PROFILE_FILE
   check build --profile test --no-default-features --features test-fixtures \
-    --bin tuic-acp-fixture-agent --bin tuic-mcp-fixture-server
+    --bin tuic-acp-fixture-agent --bin tuic-mcp-fixture-server --message-format json-render-diagnostics
   export TUIC_FIXTURE_FEATURES=dictation,test-fixtures
   # Catches: CI selecting a binary-only graph without test dev-dependencies.
-  check test --workspace --no-run --features dictation,test-fixtures
+  check test --workspace --no-run --features dictation,test-fixtures --message-format json-render-diagnostics
   # Catches: llvm-cov setup succeeding while fixtures land outside the test tree.
   # A nonstandard directory with spaces rejects hardcoded llvm-cov-target paths
   # and unquoted shell argument expansion. Both feature selections must route it.
   export CARGO_LLVM_COV=1
   export LLVM_PROFILE_FILE="$work/custom coverage/tuicommander-%p-%m.profraw"
   check test --workspace --no-run --features dictation,test-fixtures \
-    --target-dir "$work/custom coverage"
+    --target-dir "$work/custom coverage" --message-format json-render-diagnostics
   unset TUIC_FIXTURE_FEATURES
   check build --profile test --no-default-features --features test-fixtures \
     --bin tuic-acp-fixture-agent --bin tuic-mcp-fixture-server \
-    --target-dir "$work/custom coverage"
+    --target-dir "$work/custom coverage" --message-format json-render-diagnostics
   # Catches: a failed fixture build being reported as successful setup.
   export FIXTURE_BUILD_EXIT=7
   set +e

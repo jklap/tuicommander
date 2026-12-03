@@ -20,8 +20,16 @@ if [ "${CARGO_LLVM_COV:-}" = 1 ]; then
     : "${LLVM_PROFILE_FILE:?llvm-cov must provide its profile output path}"
     set -- --target-dir "$(dirname "$LLVM_PROFILE_FILE")"
 fi
+# Cargo 1.100 changed the intermediate build-directory layout and documents that
+# tools must read artifact paths from its JSON messages, not derive them. The
+# build's own `compiler-artifact` messages name each fixture's executable;
+# fixture-bin-env.py exports those paths to the tests through NEXTEST_ENV (and
+# fails when a fixture was not built, e.g. `test-fixtures` missing).
+json="$(mktemp "${TMPDIR:-/tmp}/fixture-build.XXXXXX")"
+trap 'rm -f "$json"' EXIT
 if [ -n "${TUIC_FIXTURE_FEATURES:-}" ]; then
-    cargo test --workspace --no-run --features "$TUIC_FIXTURE_FEATURES" "$@"
+    cargo test --workspace --no-run --features "$TUIC_FIXTURE_FEATURES" "$@" --message-format json-render-diagnostics >"$json"
 else
-    cargo build --profile test --no-default-features --features test-fixtures --bin tuic-acp-fixture-agent --bin tuic-mcp-fixture-server "$@"
+    cargo build --profile test --no-default-features --features test-fixtures --bin tuic-acp-fixture-agent --bin tuic-mcp-fixture-server "$@" --message-format json-render-diagnostics >"$json"
 fi
+python3 "$(dirname "$0")/fixture-bin-env.py" "$json"

@@ -197,16 +197,7 @@ mod tests {
             )
             .unwrap();
         }
-        let executable = std::env::current_exe()
-            .unwrap()
-            .parent()
-            .unwrap()
-            .parent()
-            .unwrap()
-            .join(format!(
-                "tuic-acp-fixture-agent{}",
-                std::env::consts::EXE_SUFFIX
-            ));
+        let executable = crate::test_support::fixture_bin("tuic-acp-fixture-agent");
         let state = Arc::new(crate::state::tests_support::make_test_app_state());
         let connection = state
             .acp

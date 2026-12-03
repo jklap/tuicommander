@@ -825,11 +825,11 @@ mod tests {
     use std::collections::HashMap;
     use std::path::PathBuf;
 
-    /// The fixture MCP server, beside the test binary that is asking for it.
-    ///
-    /// `CARGO_BIN_EXE_*` exists for integration tests, and these are unit tests
-    /// inside the lib, so the path is derived: a unit-test binary lives in
-    /// `<target>/<profile>/deps/` and the package's binaries one level up.
+    /// The fixture MCP server. `CARGO_BIN_EXE_*` exists for integration tests, and
+    /// these are unit tests inside the lib, so the path comes from
+    /// `test_support::fixture_bin`: the nextest setup script reads it from
+    /// Cargo's own JSON build messages and exports it (never derived from the
+    /// test binary's location, which Cargo 1.100 changed).
     ///
     /// Cargo builds a package's binaries only when an integration test or a
     /// bench is selected, so plain `cargo test --lib`/`cargo nextest run --lib`
@@ -839,21 +839,7 @@ mod tests {
     /// runs one process per test (ten nested `cargo build`s hit the same
     /// cargo lock and each waited out its own 120s timeout).
     fn fixture_server() -> PathBuf {
-        let mut dir = std::env::current_exe().expect("the test binary's own path");
-        dir.pop();
-        if dir.file_name().is_some_and(|name| name == "deps") {
-            dir.pop();
-        }
-        let exe = dir.join(format!(
-            "tuic-mcp-fixture-server{}",
-            std::env::consts::EXE_SUFFIX
-        ));
-        assert!(
-            exe.exists(),
-            "{} was not built; it is a [[bin]] of this package",
-            exe.display(),
-        );
-        exe
+        crate::test_support::fixture_bin("tuic-mcp-fixture-server")
     }
 
     /// A config that runs the fixture MCP server in one of its named scenarios.

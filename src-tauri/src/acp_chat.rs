@@ -324,16 +324,7 @@ mod tests {
         .unwrap();
         // Nextest's fixture-bins setup builds the same recorded-response agent
         // used by the ACP integration tests before starting library tests.
-        let executable = std::env::current_exe()
-            .unwrap()
-            .parent()
-            .unwrap()
-            .parent()
-            .unwrap()
-            .join(format!(
-                "tuic-acp-fixture-agent{}",
-                std::env::consts::EXE_SUFFIX
-            ));
+        let executable = crate::test_support::fixture_bin("tuic-acp-fixture-agent");
         assert!(
             executable.is_file(),
             "fixture agent missing: {}",

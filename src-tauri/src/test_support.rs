@@ -16,6 +16,52 @@ pub(crate) use tuic_test_support::{
     test_temp_root,
 };
 
+/// Path of one of this package's ACP/MCP fixture `[[bin]]`s, which lib unit tests
+/// spawn as child processes.
+///
+/// The nextest setup script (`scripts/build-fixture-bins.sh`/`.ps1`) builds them
+/// with `--message-format json-render-diagnostics`, reads each `executable` out
+/// of Cargo's `compiler-artifact` messages and exports it as
+/// `TUIC_FIXTURE_BIN_<NAME>` (name upper-cased, `-` becoming `_`). That is the
+/// supported way to locate a build artifact: Cargo 1.100 moved test executables
+/// out of `target/<profile>/deps/` into a new build-directory layout and says
+/// tools must not derive paths from it.
+///
+/// Without the variable (plain `cargo test`, no setup script) this falls back
+/// to the pre-1.100 location next to the test binary, or beside its `deps/`
+/// directory. Either way a missing binary panics with the way to build it,
+/// never with a path guess.
+pub(crate) fn fixture_bin(name: &str) -> std::path::PathBuf {
+    let variable = format!(
+        "TUIC_FIXTURE_BIN_{}",
+        name.to_ascii_uppercase().replace('-', "_")
+    );
+    if let Some(path) = std::env::var_os(&variable) {
+        let path = std::path::PathBuf::from(path);
+        assert!(
+            path.is_file(),
+            "{variable} names {}, which does not exist; rebuild the fixtures",
+            path.display()
+        );
+        return path;
+    }
+    let file = format!("{name}{}", std::env::consts::EXE_SUFFIX);
+    let mut dir = std::env::current_exe().expect("the test binary's own path");
+    dir.pop();
+    if dir.file_name().is_some_and(|component| component == "deps") {
+        dir.pop();
+    }
+    let legacy = dir.join(&file);
+    assert!(
+        legacy.is_file(),
+        "{variable} is not set and {} does not exist. Run the tests through nextest (its setup \
+         script builds the fixtures and exports the variable) or build them with `cargo build \
+         --features test-fixtures --bin {name}`.",
+        legacy.display()
+    );
+    legacy
+}
+
 /// A listening owner that resets every connection instead of serving a protocol.
 pub(crate) struct ResettingTcpPeer {
     listener: std::sync::Arc<tokio::net::TcpListener>,

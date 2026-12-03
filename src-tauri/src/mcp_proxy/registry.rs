@@ -1767,19 +1767,7 @@ mod tests {
     /// drop the upstream's tools on every flap.
     #[tokio::test]
     async fn circuit_open_recovery_with_renamed_tool_signals_tools_changed() {
-        let mut fixture = std::env::current_exe().unwrap();
-        fixture.pop();
-        if fixture.file_name().is_some_and(|name| name == "deps") {
-            fixture.pop();
-        }
-        fixture.push(format!(
-            "tuic-mcp-fixture-server{}",
-            std::env::consts::EXE_SUFFIX
-        ));
-        assert!(
-            fixture.is_file(),
-            "fixture server must be built by nextest setup"
-        );
+        let fixture = crate::test_support::fixture_bin("tuic-mcp-fixture-server");
         let mut config = http_server_config_disabled("renamed", "");
         config.transport = UpstreamTransport::Stdio {
             command: fixture.to_string_lossy().into_owned(),
@@ -2116,19 +2104,7 @@ mod tests {
     #[tokio::test]
     async fn registry_respawns_an_exited_stdio_upstream() {
         // Catches health checks treating a dead child as a failing endpoint forever.
-        let mut fixture = std::env::current_exe().unwrap();
-        fixture.pop();
-        if fixture.file_name().is_some_and(|name| name == "deps") {
-            fixture.pop();
-        }
-        fixture.push(format!(
-            "tuic-mcp-fixture-server{}",
-            std::env::consts::EXE_SUFFIX
-        ));
-        assert!(
-            fixture.is_file(),
-            "fixture server must be built by nextest setup"
-        );
+        let fixture = crate::test_support::fixture_bin("tuic-mcp-fixture-server");
         let mut config = http_server_config("respawn", "");
         config.transport = UpstreamTransport::Stdio {
             command: fixture.to_string_lossy().into_owned(),
