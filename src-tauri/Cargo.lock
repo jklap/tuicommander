@@ -9984,7 +9984,7 @@ dependencies = [
 
 [[package]]
 name = "tuic-hook"
-version = "2.1.1"
+version = "2.1.2"
 dependencies = [
  "libc",
  "serde_json",
@@ -10006,7 +10006,7 @@ dependencies = [
 
 [[package]]
 name = "tuic-streamdock"
-version = "2.1.1"
+version = "2.1.2"
 dependencies = [
  "ab_glyph",
  "clap",
