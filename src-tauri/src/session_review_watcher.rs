@@ -53,7 +53,7 @@ pub(crate) const MAX_SESSION_REVIEW_WATCH_REFS: usize = 32;
 fn add_ref(entry: &SessionWatchEntry) -> Result<(), String> {
     entry
         .ref_count
-        .fetch_update(Ordering::AcqRel, Ordering::Acquire, |n| {
+        .try_update(Ordering::AcqRel, Ordering::Acquire, |n| {
             (n < MAX_SESSION_REVIEW_WATCH_REFS).then_some(n + 1)
         })
         .map(|_| ())
@@ -73,7 +73,7 @@ struct WatcherSlot<'a> {
 impl<'a> WatcherSlot<'a> {
     fn reserve(slots: &'a std::sync::atomic::AtomicUsize, max: usize) -> Result<Self, String> {
         slots
-            .fetch_update(Ordering::AcqRel, Ordering::Acquire, |n| {
+            .try_update(Ordering::AcqRel, Ordering::Acquire, |n| {
                 (n < max).then_some(n + 1)
             })
             .map(|_| Self { slots, kept: false })
@@ -317,7 +317,7 @@ pub(crate) fn unwatch_session_review_internal(
         // than stealing another subscriber's ref.
         let prev = entry
             .ref_count
-            .fetch_update(Ordering::AcqRel, Ordering::Acquire, |n| n.checked_sub(1));
+            .try_update(Ordering::AcqRel, Ordering::Acquire, |n| n.checked_sub(1));
         should_remove = prev == Ok(1);
     }
     // Re-checked under the shard lock: a `watch` that took a fresh ref between
