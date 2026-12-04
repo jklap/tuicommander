@@ -317,6 +317,18 @@ dependencies: under resolver 2 it omits features such as `tokio/test-util` and
 `tuic-core/test-support`, so profile and top-level feature alignment alone do
 not establish graph reuse.
 
+The setup script builds with `--message-format json-render-diagnostics`, and
+`src-tauri/scripts/fixture-bin-env.py` reads each fixture bin's `executable` from the
+`compiler-artifact` messages and exports it to the tests as
+`TUIC_FIXTURE_BIN_<NAME>` through nextest's `NEXTEST_ENV`; `test_support::fixture_bin`
+reads it. Cargo 1.100 (2026-11-12) changed the intermediate build-directory layout and
+tells tools to take artifact paths from its JSON messages, so a lib test can no longer
+find a fixture by walking up from `current_exe()`. The setup fails when a fixture bin was
+not built (typically `test-fixtures` missing from `TUIC_FIXTURE_FEATURES`), instead of
+letting each consumer fail separately. nextest applies the variable only to the tests the
+setup script's `filter` in `src-tauri/.config/nextest.toml` selects, so a lib unit test
+that spawns a fixture bin must be named in that filter (all four entries).
+
 The CI setup command runs no tests. Integration targets make Cargo build the
 normal fixture executables; setup can reuse the workspace artifacts nextest
 already built. Both paths put the executables beside the test binary's `deps`
