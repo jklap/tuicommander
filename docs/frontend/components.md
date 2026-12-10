@@ -880,8 +880,6 @@ Rich navigation keeps compact typography and padding. Branch identity and facts 
 
 In rich mode, ungrouped repositories with open terminals appear first, followed by an Idle section. Manual order is preserved inside each section. Idle headers start on one line; disclosure reveals their branches without changing activity or saved order. Headers count agents in the backend working state, independently of open-terminal membership.
 
-Rich active/idle sections also apply independently inside each existing repository group. Group membership and group ordering remain intact; active-only filtering hides idle-only groups and empty Idle headings.
-
 Rich merged linked worktrees with no sessions and verified lifecycle facts use a one-line summary with the dirty count and idle Merged status. They use the same options, add-terminal and Clean action bar as full merged rows. Live, unmerged, or unknown worktrees retain full rows. Clean enters the existing lifecycle preflight and confirmation workflow; cancellation preserves the worktree.
 
 Rich parent terminal rows show N agents in each other repository containing live children. Clicking reveals the child group, repository and workspace, then selects a child through existing terminal navigation. Session placement and same-branch nesting stay intact; closed children disappear from summaries.

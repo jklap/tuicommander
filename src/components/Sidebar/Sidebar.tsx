@@ -396,7 +396,7 @@ export const Sidebar: Component<SidebarProps> = (props) => {
 													: undefined
 										}
 									>
-										{renderRepoList(() => entry.repos)}
+										<For each={entry.repos}>{(repo) => renderRepoSection(repo)}</For>
 									</GroupSection>
 								)}
 							</For>
