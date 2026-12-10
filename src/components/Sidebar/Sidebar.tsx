@@ -1,4 +1,4 @@
-import { type Accessor, type Component, createEffect, createMemo, createSignal, For, Show } from "solid-js";
+import { type Component, createEffect, createMemo, createSignal, For, Show } from "solid-js";
 import { t } from "../../i18n";
 import { togglePanel } from "../../panelRouter";
 import { githubStore } from "../../stores/github";
@@ -23,7 +23,7 @@ import { GlobalWorkspaceEntry } from "./GlobalWorkspaceEntry";
 import { GroupSection } from "./GroupSection";
 import { ParkedReposPopover } from "./ParkedReposPopover";
 import { RepoSection } from "./RepoSection";
-import { clearRepoFilters, repoIsActive, sidebarRepoFilter } from "./repoFilter";
+import { clearRepoFilters, sidebarRepoFilter } from "./repoFilter";
 import s from "./Sidebar.module.css";
 import { StaleTempRepairPopover } from "./StaleTempRepairPopover";
 import { sidebarTextStep } from "./sidebarTextStep";
@@ -248,13 +248,12 @@ export const Sidebar: Component<SidebarProps> = (props) => {
 	};
 
 	/** Render a single RepoSection with all its props */
-	const renderRepoSection = (repo: RepositoryState, idleSummary = false) => {
+	const renderRepoSection = (repo: RepositoryState) => {
 		// Color inheritance: repo color > group color > undefined
 		const nameColor = () => getRepoTextColor(repo.path);
 
 		return (
 			<RepoSection
-				idleSummary={idleSummary}
 				repo={repo}
 				nameColor={nameColor()}
 				isDragging={drag.draggedRepoPath() === repo.path}
@@ -314,20 +313,6 @@ export const Sidebar: Component<SidebarProps> = (props) => {
 			/>
 		);
 	};
-
-	const renderRepoList = (repos: Accessor<RepositoryState[]>) => (
-		<Show when={density() === "rich"} fallback={<For each={repos()}>{(repo) => renderRepoSection(repo)}</For>}>
-			<For each={repos().filter(repoIsActive)}>{(repo) => renderRepoSection(repo)}</For>
-			<Show when={repos().some((repo) => !repoIsActive(repo))}>
-				<div class={s.sectionHeader} data-testid="idle-repos-heading">
-					<span class={s.groupName}>{t("sidebar.idleRepos", "Idle")}</span>
-					<span class={s.groupRule} aria-hidden="true" />
-					<span class={s.groupCount}>{repos().filter((repo) => !repoIsActive(repo)).length}</span>
-				</div>
-				<For each={repos().filter((repo) => !repoIsActive(repo))}>{(repo) => renderRepoSection(repo, true)}</For>
-			</Show>
-		</Show>
-	);
 
 	let contentRef: HTMLDivElement | undefined;
 	return (
@@ -401,7 +386,7 @@ export const Sidebar: Component<SidebarProps> = (props) => {
 								)}
 							</For>
 							{/* Ungrouped repos */}
-							{renderRepoList(() => filteredLayout().ungrouped)}
+							<For each={filteredLayout().ungrouped}>{(repo) => renderRepoSection(repo)}</For>
 							<Show when={!hasVisibleRepos()}>
 								<div class={s.empty}>
 									<p>{t("sidebar.noRepositories", "No repositories")}</p>

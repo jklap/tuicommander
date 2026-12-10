@@ -1663,7 +1663,6 @@ import { GitHubPanel } from "./GitHubPanel";
 /** Repository section component */
 export const RepoSection: Component<{
 	repo: RepositoryState;
-	idleSummary?: boolean;
 	nameColor?: string;
 	isDragging?: boolean;
 	dragOverClass?: string;
@@ -1696,10 +1695,7 @@ export const RepoSection: Component<{
 	currentBranch: () => string;
 	onMouseDrag: (e: PointerEvent) => void;
 }> = (props) => {
-	const [idleOpen, setIdleOpen] = createSignal(false);
-	const expanded = () => (props.idleSummary ? idleOpen() : props.repo.expanded);
 	const needsYouCount = () => agentsSection.needsYouCountForRepo(props.repo.path);
-	const toggleExpanded = () => (props.idleSummary ? setIdleOpen((value) => !value) : props.onToggle());
 	const workingCount = createMemo(() => {
 		const ids = new Set(Object.values(props.repo.workspaces).flatMap((workspace) => workspace.terminals));
 		return [...ids].filter((id) => {
@@ -2042,8 +2038,8 @@ export const RepoSection: Component<{
 				class={s.repoHeader}
 				role="button"
 				tabIndex={0}
-				onClick={toggleExpanded}
-				onKeyDown={onClickKeyDown(toggleExpanded)}
+				onClick={props.onToggle}
+				onKeyDown={onClickKeyDown(props.onToggle)}
 				onContextMenu={openRepoMenu}
 			>
 				<Show when={props.repo.collapsed}>
@@ -2063,7 +2059,7 @@ export const RepoSection: Component<{
 					<span class={s.repoName} style={props.nameColor ? { color: props.nameColor } : undefined}>
 						{props.repo.displayName}
 					</span>
-					<Show when={!expanded() && needsYouCount() > 0}>
+					<Show when={!props.repo.expanded && needsYouCount() > 0}>
 						<span class={cx(s.richChip, s.repoChip, s.needsYouChip)} data-testid="repo-needs-you-count">
 							{t("needsYou.title", "{count} need you", { count: String(needsYouCount()) })}
 						</span>
@@ -2190,7 +2186,7 @@ export const RepoSection: Component<{
 							</Button>
 						</Show>
 					</div>
-					<span class={cx(s.repoChevron, expanded() && s.expanded)}>
+					<span class={cx(s.repoChevron, props.repo.expanded && s.expanded)}>
 						<ChevronIcon />
 					</span>
 				</Show>
@@ -2199,7 +2195,6 @@ export const RepoSection: Component<{
 			<Show
 				when={
 					density() === "rich" &&
-					(!props.idleSummary || idleOpen()) &&
 					props.repo.isGitRepo !== false &&
 					!props.repo.collapsed &&
 					(richRepoFacts().openPrs > 0 || richRepoFacts().worktrees > 0)
@@ -2242,7 +2237,7 @@ export const RepoSection: Component<{
 			</Show>
 
 			{/* Branches */}
-			<Show when={expanded() && !props.repo.collapsed}>
+			<Show when={props.repo.expanded && !props.repo.collapsed}>
 				<div class={s.repoBranches}>
 					<For each={loudBranches()}>{(branch) => renderBranch(branch)}</For>
 					<Show when={quietBranches().length > 0}>
@@ -2282,7 +2277,7 @@ export const RepoSection: Component<{
 					</Show>
 				</div>
 			</Show>
-			<Show when={expanded() && !props.repo.collapsed}>
+			<Show when={props.repo.expanded && !props.repo.collapsed}>
 				<For each={sidebarPluginStore.getPanels().filter((p) => p.items.length > 0)}>
 					{(panel) => <SidebarPluginSection panel={panel} />}
 				</For>
