@@ -10295,6 +10295,31 @@ mod tests {
         assert_eq!(frame[CURSOR_FLAGS_OFFSET], 0x01, "CSI ? 1 l clears bit1");
     }
 
+    /// Ported from wip's `test_strip_kitty_ignores_kitty_graphics_apc_sequence`
+    /// (its target, the PTY-side `strip_kitty_sequences`, is gone: Kitty keyboard
+    /// handling now lives in the VT). The property it pinned still applies: a
+    /// Kitty *graphics* APC (`ESC _ G ... ESC \`), whose base64 payload looks like
+    /// sequence syntax, must never register as a Kitty *keyboard* action.
+    #[test]
+    fn kitty_graphics_apc_never_changes_the_kitty_keyboard_flags() {
+        const KEYBOARD_FLAGS_OFFSET: usize = 16;
+        let mut grid = TerminalGrid::new(24, 80, 100);
+        let _ = grid.process(b"before\x1b_Gi=31,a=T,f=24,s=1,v=1;PD8+Kz0=\x1b\\after");
+        let frame = grid.serialize_dirty_rows();
+        assert_eq!(
+            frame[KEYBOARD_FLAGS_OFFSET] & 0x1f,
+            0,
+            "an APC/Kitty-graphics sequence must never be parsed as a kitty keyboard-protocol action"
+        );
+        assert!(
+            !grid
+                .drain_events()
+                .iter()
+                .any(|e| matches!(e, TermEvent::PtyWrite(reply) if reply.ends_with('u'))),
+            "no Kitty keyboard query reply may come out of a graphics APC"
+        );
+    }
+
     /// The modifyOtherKeys level (`CSI > 4 ; Pv m`) rides in keyboard_flags
     /// bits 6-7. `CSI > 4 m` and RIS reset it; XTQMODKEYS reports it.
     #[test]

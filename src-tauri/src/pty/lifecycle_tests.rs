@@ -2604,7 +2604,7 @@ fn resize_rejects_zero_dims() {
 #[test]
 fn resize_of_unknown_session_leaves_no_resize_lock() {
     let state = crate::state::tests_support::make_test_app_state();
-    assert!(resize_session_core(&state, "ghost", 24, 80, "test").is_err());
+    assert!(resize_session_core(&state, "ghost", 24, 80, "test", None, None).is_err());
     assert!(!state.session_maps.resize_locks.contains_key("ghost"));
 }
 
@@ -2619,7 +2619,10 @@ fn resize_noop_guard_returns_none_on_matching_dims() {
     // Same dims → no-op returning None WITHOUT touching the (absent) session.
     // Without the guard this would fall through to sessions.get and fail with
     // "Session not found", so Ok(None) proves the guard short-circuited first.
-    assert_eq!(resize_session_core(&state, "s", 24, 80, "test", None, None), Ok(None));
+    assert_eq!(
+        resize_session_core(&state, "s", 24, 80, "test", None, None),
+        Ok(None)
+    );
 }
 
 /// Catches treating a matching grid as proof of a successful resize with no PTY.
@@ -4206,11 +4209,10 @@ while True:
             if signal_file.exists() {
                 std::fs::remove_file(&signal_file).unwrap();
             }
-            resize_session_core(&state, &sid, rows, cols, "width-diagnostic", None, None).unwrap_or_else(
-                |error| {
+            resize_session_core(&state, &sid, rows, cols, "width-diagnostic", None, None)
+                .unwrap_or_else(|error| {
                     panic!("direct={direct}, early={early_resize}, target={rows}x{cols}: {error}")
-                },
-            );
+                });
             await_size(&[signal_file], expected, SIGNAL);
             let vt = state.grid.vt_log_buffers.get(&sid).unwrap();
             let vt = vt.lock();
@@ -4486,7 +4488,14 @@ fn shell_pty_caller_env_cannot_override_identity() {
     .into_iter()
     .map(|(k, v)| (k.to_string(), v.to_string()))
     .collect();
-    apply_shell_pty_env(&state, &mut cmd, "own-pty", Some("own-identity"), None, &env);
+    apply_shell_pty_env(
+        &state,
+        &mut cmd,
+        "own-pty",
+        Some("own-identity"),
+        None,
+        &env,
+    );
 
     let get = |key: &str| cmd.get_env(key).map(|v| v.to_string_lossy().into_owned());
     assert_eq!(get("TUIC_SESSION").as_deref(), Some("own-identity"));
