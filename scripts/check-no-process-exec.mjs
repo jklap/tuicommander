@@ -145,6 +145,10 @@ const ALLOWED = new Map([
 		"shell text executed on the REMOTE host over ssh, not under the local sandbox",
 	],
 	[
+		"src-tauri/src/agent_hook.rs::hook_command_contains_tty_resolve",
+		"main's test asserts on the generated hook shell text (the tty_resolve fallback); execs nothing",
+	],
+	[
 		"src-tauri/src/agent_hook.rs::shell_command_resolves_the_tty_and_prints_every_wire_pair",
 		"test asserts on the generated fallback text; execs nothing",
 	],
