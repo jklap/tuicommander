@@ -136,7 +136,11 @@ describe("RepoSection", () => {
 				awaitingInput: null,
 			});
 			// Declared work reaches the frontend as the backend projection `busy`.
-			terminalsStore.update("dot-declared-bg", { shellState: "idle", declaredBackgroundWork: true, sessionActivity: "busy" });
+			terminalsStore.update("dot-declared-bg", {
+				shellState: "idle",
+				declaredBackgroundWork: true,
+				sessionActivity: "busy",
+			});
 			const { container } = render(() => <BranchTabList terminalIds={["dot-declared-bg"]} repoPath="/repo" />);
 			const dot = container.querySelector("span[aria-hidden='true']");
 			expect(dot?.className).toMatch(/branchTabDotBusy/);

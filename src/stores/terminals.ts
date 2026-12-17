@@ -859,8 +859,7 @@ function createTerminalsStore() {
 			// AppState::is_session_visible's doc comment.
 			const reportVisible = (termId: string, visible: boolean) => {
 				const sessionId = state.terminals[termId]?.sessionId;
-				if (sessionId)
-					rpc("set_session_visible", { sessionId, visible, viewerId: CLIENT_INSTANCE_ID }).catch(() => {});
+				if (sessionId) rpc("set_session_visible", { sessionId, visible, viewerId: CLIENT_INSTANCE_ID }).catch(() => {});
 			};
 			if (prevId && prevId !== id) reportVisible(prevId, false);
 			if (id) reportVisible(id, true);
