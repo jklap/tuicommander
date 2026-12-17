@@ -391,21 +391,21 @@ export const Terminal: Component<TerminalProps> = (props) => {
 			if (!acceptsEvents()) return;
 			switch (parsed.type) {
 				case "progress": {
-					// Ignore indeterminate progress: the tab already shows detected activity.
-					// Keep the bar for measured, error and warning progress and honor
-					// explicit removal.
 					const kind = progressKindFromState(parsed.state);
 					if (parsed.state === 0) {
 						terminalsStore.update(props.id, { progress: null });
-					} else if (kind !== null && kind !== "indeterminate") {
-						// `value` can arrive as `undefined` (Rust's `skip_serializing_if`
-						// omits the key entirely, e.g. for `\x1b]9;4;2;\x07`), not just
-						// `null` — checking only `=== null` let it fall through to
-						// `Math.max(0, undefined)` (NaN), which CSSOM then silently
-						// rejects, freezing the bar's width at whatever it last was
-						// instead of going full-width.
+					} else if (kind !== null) {
+						// Indeterminate ignores whatever value was sent — there is no
+						// meaningful percentage to show. `value` can arrive as `undefined`
+						// (Rust's `skip_serializing_if` omits the key entirely, e.g. for
+						// `\x1b]9;4;2;\x07`), not just `null` — checking only `=== null`
+						// let it fall through to `Math.max(0, undefined)` (NaN), which
+						// CSSOM then silently rejects, freezing the bar's width at
+						// whatever it last was instead of going full-width.
 						const value =
-							parsed.value === null || parsed.value === undefined ? null : Math.min(100, Math.max(0, parsed.value));
+							kind === "indeterminate" || parsed.value === null || parsed.value === undefined
+								? null
+								: Math.min(100, Math.max(0, parsed.value));
 						terminalsStore.update(props.id, { progress: { kind, value } });
 					}
 					break;

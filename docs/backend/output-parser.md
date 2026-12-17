@@ -89,8 +89,8 @@ when empty, missing or negative. The durable per-session snapshot
 (`state::SessionState.progress`, a `ProgressInfo { kind, value }`) is where
 indeterminate's value is forced to `None` — it has no meaningful percentage.
 The clients render normal/error/warning as a solid fill at `value`% (full
-width if `value` is absent; error and warning in their own colors) and show no
-bar for indeterminate: the activity indicator already says the agent works.
+width if `value` is absent; error and warning in their own colors) and render
+indeterminate as a continuous sweep animation, ignoring `value` entirely.
 
 ### Question
 

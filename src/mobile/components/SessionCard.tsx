@@ -168,17 +168,19 @@ export function SessionCard(props: SessionCardProps) {
 						</div>
 					</Show>
 
-					{/* Progress is its own signal (OSC 9;4), independent of the task text.
-					    Indeterminate reports show no bar, as on desktop: the activity
-					    indicator already says whether the agent is working. */}
-					<Show when={props.session.state?.progress != null && props.session.state?.progress?.kind !== "indeterminate"}>
+					{/* Progress is its own signal (OSC 9;4), independent of the task text. */}
+					<Show when={props.session.state?.progress != null}>
 						<div class={styles.subRow} data-testid="progress-row">
 							<div class={styles.progressBar} data-testid="progress-bar">
 								<div
 									class={styles.progressFill}
 									data-kind={props.session.state!.progress!.kind}
 									data-testid="progress-fill"
-									style={{ transform: `scaleX(${(props.session.state!.progress!.value ?? 100) / 100})` }}
+									style={
+										props.session.state!.progress!.kind === "indeterminate"
+											? undefined
+											: { transform: `scaleX(${(props.session.state!.progress!.value ?? 100) / 100})` }
+									}
 								/>
 							</div>
 						</div>

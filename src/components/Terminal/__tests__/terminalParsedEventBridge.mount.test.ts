@@ -316,26 +316,18 @@ describe("Terminal.tsx event bridge (real mount)", () => {
 		unmount();
 	});
 
-	// Main's design: indeterminate progress is ignored (the tab already shows
-	// detected activity), so it neither shows a bar nor clears a measured one.
-	it('ignores a "progress" indeterminate-state event', async () => {
+	it('routes a "progress" indeterminate-state event and drops the value', async () => {
 		const { unmount } = render(() => Terminal({ id: TERMINAL_ID }));
 		await waitFor(() => {
 			if (!listenCalls.includes(`pty-parsed-${SESSION_ID}`)) throw new Error("not attached yet");
 		});
 
-		fire(`pty-parsed-${SESSION_ID}`, { type: "progress", state: 1, value: 40 });
-		await waitFor(() => {
-			expect(terminalsStore.get(TERMINAL_ID)?.progress).toEqual({ kind: "normal", value: 40 });
-		});
-
+		// Even though a value is sent, indeterminate must ignore it.
 		fire(`pty-parsed-${SESSION_ID}`, { type: "progress", state: 3, value: 77 });
-		// A later event proves the indeterminate one was handled before asserting.
-		fire(`pty-parsed-${SESSION_ID}`, { type: "status-line", task_name: "after-indeterminate" });
+
 		await waitFor(() => {
-			expect(terminalsStore.get(TERMINAL_ID)?.currentTask).toBe("after-indeterminate");
+			expect(terminalsStore.get(TERMINAL_ID)?.progress).toEqual({ kind: "indeterminate", value: null });
 		});
-		expect(terminalsStore.get(TERMINAL_ID)?.progress).toEqual({ kind: "normal", value: 40 });
 
 		unmount();
 	});

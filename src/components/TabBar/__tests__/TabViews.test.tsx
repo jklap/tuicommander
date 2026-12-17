@@ -51,12 +51,15 @@ describe("TerminalTabView progress bar", () => {
 		expect(container.querySelector('[data-tab-id] > [class*="progress"]')).toBeNull();
 	});
 
-	it("shows no progress bar for an indeterminate report (main's design: the tab already shows detected activity)", () => {
-		// wip rendered a sweeping band here (see dropped-wip-behaviour.md, pick 20/22
-		// indeterminate rows; pending user decision). main renders nothing.
+	it("shows an indeterminate progress bar with no inline transform", () => {
 		const id = addTerminal({ progress: { kind: "indeterminate", value: 90 } });
 		const { container } = renderTab(id);
-		expect(container.querySelector(`[data-tab-id="${id}"] [data-kind]`)).toBeNull();
+		const bar = container.querySelector(`[data-tab-id="${id}"] [data-kind]`) as HTMLElement;
+		expect(bar).not.toBeNull();
+		expect(bar.getAttribute("data-kind")).toBe("indeterminate");
+		// The indeterminate CSS rule (TabBar.module.css) owns the sweep animation via
+		// background-position — an inline transform here would fight/override it.
+		expect(bar.style.transform).toBe("");
 	});
 
 	it("scales a normal progress bar by value/100 via inline transform", () => {

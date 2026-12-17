@@ -311,11 +311,15 @@ export const TerminalTabView: Component<TerminalTabViewProps> = (props) => {
 						}}
 					/>
 				</Show>
-				{progress() != null && progress()!.kind !== "indeterminate" && (
+				{progress() != null && (
 					<div
 						class={s.progress}
 						data-kind={progress()!.kind}
-						style={{ transform: `scaleX(${(progress()!.value ?? 100) / 100})` }}
+						style={
+							progress()!.kind === "indeterminate"
+								? undefined
+								: { transform: `scaleX(${(progress()!.value ?? 100) / 100})` }
+						}
 					/>
 				)}
 				<PanePositionIcon tabId={props.id} rects={props.paneRects} />
