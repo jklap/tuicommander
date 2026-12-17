@@ -6,6 +6,46 @@ import { fileURLToPath } from "node:url";
 import ts from "@typescript/typescript6";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
+// DEFERRED (2026-12-17) — the baseline also lists 35 wip-origin test files (carried by the
+// wip→main replay, written before this guard existed) that mock ../invoke, ../transport or
+// @tauri-apps/api/core, plus one extra mock in utils/activitySnapshot.test.ts.
+// They keep that boundary for now; migrate each to registerTauriCommand when its subject is
+// next touched, then lower or drop its baseline entry. Files:
+//   components/BranchesTab.test.tsx
+//   components/DiffTab.test.tsx
+//   components/HtmlPreviewTab.test.tsx
+//   components/MarkdownTab.mount.test.tsx
+//   components/PortForwardsEditor.shaping.test.ts
+//   components/PtyOpenUrlHost.test.tsx
+//   components/SettingsPanel/McpIntegrationsSection.test.tsx
+//   components/SettingsPanel/PluginsTab.test.tsx
+//   components/SettingsPanel/RemoteAccessTab.render.test.tsx
+//   components/SettingsPanel/RemoteAccessTab.tailscaleSelfSigned.test.tsx
+//   components/SettingsPanel/RemoteConnectionEditor.test.tsx
+//   components/SettingsPanel/RemoteMachinesPanel.render.test.tsx
+//   components/SettingsPanel/StreamDockTab.test.tsx
+//   components/SettingsPanel/UpstreamMcpPanel.statusBadge.test.tsx
+//   components/TabBar.tabTypes.test.tsx
+//   components/Terminal-remoteExit.test.tsx
+//   components/Terminal-resumeBanner.test.tsx
+//   components/Terminal-stateChange.test.tsx
+//   components/TunnelsPanel.actions.test.tsx
+//   hooks/addTerminalToBranchWithoutCheckout.test.ts
+//   hooks/closeCleanupTerminals.test.ts
+//   hooks/createWorktreeCreationCoordinator.test.ts
+//   hooks/createWorktreeRemovalCoordinator.branches.test.ts
+//   hooks/createWorktreeRemovalCoordinator.test.ts
+//   hooks/useRepoPickerDialog.test.ts
+//   hooks/useSmartPrompts.busyGate.test.ts
+//   stores/ptyOpenUrl.test.ts
+//   stores/repositories.branches.test.ts
+//   stores/terminalPlacement.test.ts
+//   stores/terminals.renameEchoGuard.test.ts
+//   stores/terminals.setActiveVisibility.test.ts
+//   utils/activeOrphanTab.test.ts
+//   utils/attachmentTrust.test.ts
+//   utils/branchPaneLayout.test.ts
+//   utils/paneTabAssign.test.ts
 const baseline = JSON.parse(readFileSync(new URL("test-mock-level-baseline.json", import.meta.url), "utf8"));
 const sharedMock = "src/__tests__/mocks/tauri.ts";
 const found = new Map();
