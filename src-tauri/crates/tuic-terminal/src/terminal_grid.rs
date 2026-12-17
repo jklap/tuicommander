@@ -10524,6 +10524,57 @@ mod tests {
         );
     }
 
+    /// Ported from wip's `process_kitty_actions_push_pop_query_tracks_flag_stack`
+    /// and `process_kitty_actions_empty_is_noop` (their target, the PTY-side
+    /// `process_kitty_actions` and its per-session `kitty_states` map, is gone:
+    /// the Kitty keyboard stack lives in the VT). Main's
+    /// `kitty_push_and_pop_reach_the_frame_flags_and_the_query_reply` covers one
+    /// push and pop through a real PTY; this pins the cases it does not.
+    /// Catches: a pop that clears every pushed level instead of returning to the
+    /// previous one, the frame flags reading a level other than the stack's top,
+    /// a query (answered with no PTY attached) changing the stack, and output
+    /// with no Kitty sequence producing a keyboard reply.
+    #[test]
+    fn kitty_keyboard_flags_follow_a_nested_stack_and_a_query_leaves_it_untouched() {
+        const KEYBOARD_FLAGS_OFFSET: usize = 16;
+        let mut grid = TerminalGrid::new(24, 80, 100);
+        let flags_after = |grid: &mut TerminalGrid, bytes: &[u8]| {
+            let _ = grid.process(bytes);
+            let _ = grid.process(b"x");
+            grid.serialize_dirty_rows()[KEYBOARD_FLAGS_OFFSET] & 0x1f
+        };
+
+        assert_eq!(flags_after(&mut grid, b"plain output"), 0);
+        assert!(
+            grid.drain_pty_write_events().is_empty(),
+            "no Kitty sequence, no keyboard reply"
+        );
+
+        assert_eq!(
+            flags_after(&mut grid, b"\x1b[>1u\x1b[>5u"),
+            5,
+            "flags follow the top"
+        );
+        assert_eq!(
+            flags_after(&mut grid, b"\x1b[<u"),
+            1,
+            "pop returns to the previous push"
+        );
+
+        assert_eq!(
+            flags_after(&mut grid, b"\x1b[?u"),
+            1,
+            "a query leaves the stack untouched"
+        );
+        assert_eq!(grid.drain_pty_write_events(), vec!["\x1b[?1u".to_string()]);
+
+        assert_eq!(
+            flags_after(&mut grid, b"\x1b[<u"),
+            0,
+            "popping the last push"
+        );
+    }
+
     /// The modifyOtherKeys level (`CSI > 4 ; Pv m`) rides in keyboard_flags
     /// bits 6-7. `CSI > 4 m` and RIS reset it; XTQMODKEYS reports it.
     #[test]
