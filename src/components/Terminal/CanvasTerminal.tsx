@@ -1228,9 +1228,12 @@ const CanvasTerminal: Component<CanvasTerminalProps> = (props) => {
 		// menu — same visual as the Ctrl/Cmd-hover underline above (independent of
 		// `visuals.solid`/modifier state), so opening the menu confirms which text
 		// its actions will operate on.
+		const maxRow = currentFrame?.screenRows || lastResizeRows;
 		for (const match of visibleSmartMenuMatches()) {
 			// Spans are viewport rows; project them like the hovered-link underline.
 			for (const span of smartMenuMatchSpans(match)) {
+				// A match scrolled (partly) out of the viewport yields rows outside it.
+				if (span.row < 0 || span.row >= maxRow) continue;
 				const row = viewportProjection.displayRow(span.row);
 				if (row === null) continue;
 				const start = viewportProjection.displayCol(span.row, span.colStart);
