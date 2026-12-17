@@ -664,46 +664,6 @@ pub(super) async fn put_agent_native_status_signals(
     }
 }
 
-/// `value` is tri-state — `null` (not yet decided, TUIC will ask) /
-/// `true` (wrap) / `false` (leave alone) — see
-/// `AgentSettings::wrap_user_function`'s doc comment.
-pub(super) async fn get_agent_wrap_user_function(Path(agent): Path<String>) -> impl IntoResponse {
-    Json(serde_json::json!({
-        "value": crate::agent_hook_commands::get_agent_wrap_user_function(agent),
-    }))
-}
-
-pub(super) async fn put_agent_wrap_user_function(
-    State(state): State<Arc<AppState>>,
-    caller: CallerAuthority,
-    Path(agent): Path<String>,
-    Json(body): Json<serde_json::Value>,
-) -> impl IntoResponse {
-    if let Err(resp) = caller.require_owner() {
-        return resp;
-    }
-    let value: Option<bool> = match serde_json::from_value(
-        body.get("value")
-            .cloned()
-            .unwrap_or(serde_json::Value::Null),
-    ) {
-        Ok(v) => v,
-        Err(_) => {
-            return (
-                StatusCode::BAD_REQUEST,
-                Json(serde_json::json!({"error": "value must be true, false, or null"})),
-            );
-        }
-    };
-    match crate::agent_hook_commands::apply_agent_wrap_user_function(&state, agent, value) {
-        Ok(()) => (StatusCode::OK, Json(serde_json::json!({"ok": true}))),
-        Err(e) => (
-            StatusCode::BAD_REQUEST,
-            Json(serde_json::json!({"error": e})),
-        ),
-    }
-}
-
 // --- MCP Status ---
 
 pub(super) async fn get_mcp_status_http(State(state): State<Arc<AppState>>) -> impl IntoResponse {
