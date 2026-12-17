@@ -2386,6 +2386,14 @@ fn deliver_forces_injection_when_stuck_on_pre_first_turn_session_start() {
         .expect("silence state")
         .lock()
         .note_explicit_state(SHELL_BUSY, true);
+    // ... sitting on an empty, Ready composer (no turn is running).
+    state
+        .session_maps
+        .silence_states
+        .get("fresh")
+        .expect("silence state")
+        .lock()
+        .cached_screen_activity = AgentScreenActivity::Ready;
     let bytes = insert_recording_session(&state, "fresh");
 
     let outcome = deliver_notice_to_pty(&state, "fresh", PEER_MAIL_WAKE);
@@ -5147,11 +5155,7 @@ fn steer_interrupts_each_working_harness_before_delivering_owner_text() {
         let result = send.join().unwrap();
         assert_eq!(first, b"\x1b", "{agent}: busy input must cancel, not queue");
         assert_eq!(result, Ok(true), "{agent}");
-        assert_eq!(
-            *bytes.lock().unwrap(),
-            b"\x1bowner correction\r",
-            "{agent}"
-        );
+        assert_eq!(*bytes.lock().unwrap(), b"\x1bowner correction\r", "{agent}");
         let remaining = list_queued_commands(&state, sid);
         assert_eq!(remaining.len(), 1, "{agent}");
         assert_eq!(remaining[0].text, "older", "{agent}");

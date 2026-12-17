@@ -791,7 +791,12 @@ fn ego_has_fresh_empty_composer(state: &AppState, session_id: &str) -> bool {
 /// unambiguous: the ONLY hook event that can have set it is `SessionStart`.
 /// Every other event that derives `state=busy` (`UserPromptSubmit`,
 /// `PreToolUse`, `PostToolUse`) requires a turn to have actually started
-/// first, which bumps `turn_epoch` before any of them can fire.
+/// first, which bumps `turn_epoch` before any of them can fire — except a turn
+/// started from the agent's own argv prompt, which never passes through TUIC.
+/// The screen tells those apart: a SessionStart-latched agent shows a Ready
+/// composer, an argv-prompted one is working. Main's parked-wake tests
+/// (`parent_lifecycle_notice_reaches_a_parent_whose_identity_differs_from_its_pty_key`
+/// and siblings) pin that a busy parent without a Ready screen still queues.
 ///
 /// This matters because a session deliberately spawned with no initial
 /// prompt (`should_defer_prompt_for_mcp_bind`) sits in exactly this state
@@ -816,11 +821,19 @@ fn stuck_on_pre_first_turn_session_start(state: &AppState, session_id: &str) -> 
     if !never_submitted {
         return false;
     }
+    // `turn_epoch == 0` + hook-busy also describes an agent launched with its
+    // prompt in argv (codex, a non-deferred spawn): no line went through TUIC,
+    // yet it is genuinely working. Only the SessionStart latch sits on a Ready
+    // composer, so require the screen adapter to say so before typing.
     state
         .session_maps
         .silence_states
         .get(session_id)
-        .is_some_and(|silence| silence.lock().busy_source_is("hook-busy"))
+        .is_some_and(|silence| {
+            let silence = silence.lock();
+            silence.busy_source_is("hook-busy")
+                && silence.cached_screen_activity == AgentScreenActivity::Ready
+        })
 }
 
 /// Reserve an idle agent composer for one injected command.
