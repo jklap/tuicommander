@@ -96,9 +96,6 @@ function mockInvokeDefaults(overrides: Record<string, (args: Record<string, unkn
 				return Promise.resolve([]);
 			case "list_base_ref_options":
 				return Promise.resolve([]);
-			case "get_merged_branches":
-				// Merged-ness comes from its own IPC, not a per-branch field.
-				return Promise.resolve([FEATURE.name]);
 			case "run_git_command":
 				return Promise.resolve(GIT_OK);
 			default:
