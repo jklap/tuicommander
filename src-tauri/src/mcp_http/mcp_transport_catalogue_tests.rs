@@ -54,7 +54,8 @@ fn advertised_native_schemas_have_no_root_combinators() {
         let exact = handle_get_tool_schema_for_session(
             &state,
             &serde_json::json!({"tool_name":name}),
-            caller, None,
+            caller,
+            None,
         );
         assert_eq!(exact["name"], name);
         check("get_tool_schema", &exact);
@@ -63,7 +64,8 @@ fn advertised_native_schemas_have_no_root_combinators() {
             &serde_json::json!({
                 "query":name, "schema_byte_budget":65536
             }),
-            caller, None,
+            caller,
+            None,
         );
         assert!(search["count"].as_u64().unwrap() > 0, "{name}");
         // A missing top_schema means the ranked tool exceeds the maximum budget: the
@@ -838,12 +840,14 @@ fn tools_list_uses_the_stateless_client_name_over_the_session_for_prefer_flags()
     // ego requires meta tools, so its real list is collapsed; the full branch
     // is reached with `collapse_tools` off and the name overriding a session
     // that does not force meta tools.
-    let named = agent_of(&crate::mcp_http::mcp_transport_catalogue::merged_tool_definitions_for_caller(
-        &state,
-        Some(sid),
-        Some("ego"),
-        false,
-    ));
+    let named = agent_of(
+        &crate::mcp_http::mcp_transport_catalogue::merged_tool_definitions_for_caller(
+            &state,
+            Some(sid),
+            Some("ego"),
+            false,
+        ),
+    );
     assert!(named.contains(RESTRICTED_REDIRECT), "{named}");
 }
 
@@ -902,10 +906,18 @@ fn get_tool_schema_renders_agent_with_the_callers_prefer_flags() {
     let args = serde_json::json!({ "tool_name": "agent" });
 
     let permissive = handle_get_tool_schema_for_session(&state, &args, Some(sid), None);
-    assert!(!permissive["description"].as_str().unwrap().contains(RESTRICTED_REDIRECT));
+    assert!(
+        !permissive["description"]
+            .as_str()
+            .unwrap()
+            .contains(RESTRICTED_REDIRECT)
+    );
     let restricted = handle_get_tool_schema_for_session(&state, &args, Some(sid), Some("ego"));
     assert!(
-        restricted["description"].as_str().unwrap().contains(RESTRICTED_REDIRECT),
+        restricted["description"]
+            .as_str()
+            .unwrap()
+            .contains(RESTRICTED_REDIRECT),
         "{restricted}"
     );
 }
@@ -926,7 +938,13 @@ fn search_tools_top_schema_renders_agent_with_the_callers_prefer_flags() {
             Some(sid),
             name,
         );
-        assert_eq!(response["results"][0]["name"], "agent", "premise: {response}");
+        // Main's action slices rank one `agent` action (e.g. `agent_spawn`) first;
+        // its inlined schema carries the whole tool's description all the same.
+        assert!(
+            response["results"][0]["name"] == "agent"
+                || response["top_schema"]["_meta"]["tuic/tool"] == "agent",
+            "premise: {response}"
+        );
         response["top_schema"]["description"]
             .as_str()
             .expect("top_schema inlined")
@@ -946,9 +964,16 @@ async fn agent_help_renders_with_the_callers_prefer_flags_directly_and_via_call_
     let dir = TempDir::new().unwrap();
     let _guard = crate::config::set_config_dir_override(dir.path().to_path_buf());
     let (state, sid) = prefer_flags_fixture(&dir);
-    let permissive = crate::mcp_http::mcp_transport_catalogue::native_tool_help_for("agent", true, true).unwrap();
-    let restricted = crate::mcp_http::mcp_transport_catalogue::native_tool_help_for("agent", false, false).unwrap();
-    assert_ne!(permissive, restricted, "premise: the flags change the reference");
+    let permissive =
+        crate::mcp_http::mcp_transport_catalogue::native_tool_help_for("agent", true, true)
+            .unwrap();
+    let restricted =
+        crate::mcp_http::mcp_transport_catalogue::native_tool_help_for("agent", false, false)
+            .unwrap();
+    assert_ne!(
+        permissive, restricted,
+        "premise: the flags change the reference"
+    );
 
     let help = serde_json::json!({ "action": "help" });
     let direct = |name: Option<&'static str>| {
@@ -2049,9 +2074,7 @@ fn instructions_prefer_tuicommander_bullet_uses_the_unhedged_directive() {
     let out = build_mcp_instructions(&state, Some("some-other-agent"));
 
     assert!(
-        out.contains(
-            "Multi-agent teams:** every teammate is created with `agent action=spawn`"
-        ),
+        out.contains("Multi-agent teams:** every teammate is created with `agent action=spawn`"),
         "expected the unhedged directive wording, got: {out}"
     );
     // The old hedged phrasing must not reappear.
@@ -3742,7 +3765,8 @@ async fn native_help_routes_full_reference_guidance() {
         let definition = handle_get_tool_schema_for_session(
             &state,
             &serde_json::json!({"tool_name":name}),
-            caller, None,
+            caller,
+            None,
         );
         let compact = definition["description"].as_str().unwrap();
         if compact.len() >= original.as_str().unwrap().len() {
@@ -3966,7 +3990,8 @@ async fn workflow_first_run_guide_is_discoverable_without_workflow_usage() {
     let schema = handle_get_tool_schema_for_session(
         &state,
         &serde_json::json!({"tool_name":"workflow"}),
-        None, None,
+        None,
+        None,
     );
     assert!(schema.get("error").is_some(), "{schema}");
 
@@ -4008,7 +4033,8 @@ fn workflow_schema_keeps_a_margin_under_the_search_budget() {
     let exact = handle_get_tool_schema_for_session(
         &state,
         &serde_json::json!({"tool_name":"workflow"}),
-        caller, None,
+        caller,
+        None,
     );
     let size = serde_json::to_string(&exact["inputSchema"]).unwrap().len();
     assert!(
@@ -4041,7 +4067,8 @@ fn workflow_compact_advertisement_and_story_search_2849() {
         let result = handle_search_tools_for_session(
             &state,
             &serde_json::json!({"query":query,"limit":1}),
-            caller, None,
+            caller,
+            None,
         );
         assert_eq!(result["results"][0]["name"], "story", "{query}: {result}");
     }

@@ -491,12 +491,26 @@ pub(super) fn action_slice(definition: &Value, action: &str) -> Option<Value> {
         }
     } else {
         None
-    }.map(str::to_owned).unwrap_or_else(|| guide
-        .iter()
-        .filter(|(actions, _)| actions.is_empty() || actions.contains(&action))
-        .map(|(_, text)| text.trim())
-        .collect::<Vec<_>>()
-        .join("\n"));
+    }.map(str::to_owned).unwrap_or_else(|| {
+        // `agent`'s preamble carries the caller's Prefer TUICommander note, as the
+        // whole tool's description does (audit O3-2).
+        let agent_flags = (tool == "agent").then(|| {
+            super::mcp_transport_catalogue::agent_prefer_flags_of(
+                definition["description"].as_str().unwrap_or_default(),
+            )
+        });
+        guide
+            .iter()
+            .filter(|(actions, _)| actions.is_empty() || actions.contains(&action))
+            .map(|(actions, text)| match agent_flags {
+                Some(flags) if actions.is_empty() => {
+                    super::mcp_transport_catalogue::agent_slice_preamble(text.trim(), flags)
+                }
+                _ => text.trim().to_owned(),
+            })
+            .collect::<Vec<_>>()
+            .join("\n")
+    });
     // The name carries the action; `call_tool` supplies it to the handler.
     let mut properties = serde_json::Map::new();
 

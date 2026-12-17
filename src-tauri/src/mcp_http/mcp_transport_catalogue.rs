@@ -931,6 +931,25 @@ fn compact_agent_description(
     }
 }
 
+/// The Prefer TUICommander flags an `agent` definition was rendered with,
+/// recovered from its description (`(true, true)` when it is the permissive
+/// text or not a compact rendering). Lets an action slice, which only sees the
+/// rendered definition, carry the same redirect note (audit O3-2).
+pub(super) fn agent_prefer_flags_of(description: &str) -> (bool, bool) {
+    let full = super::caller_role::AGENT_DESCRIPTION.as_str();
+    [(true, false), (false, true), (false, false)]
+        .into_iter()
+        .find(|&(spawning, messaging)| {
+            compact_agent_description(full, spawning, messaging) == description
+        })
+        .unwrap_or((true, true))
+}
+
+/// [`compact_agent_description`] for an `agent` action slice's preamble.
+pub(super) fn agent_slice_preamble(preamble: &str, flags: (bool, bool)) -> String {
+    compact_agent_description(preamble, flags.0, flags.1)
+}
+
 /// Native tools whose prescriptions the rendered instructions gate on
 /// availability (see `ToolGates`). Only these three are prescribed by name in
 /// the rendered prose; add a tool here when the renderer starts naming it.
