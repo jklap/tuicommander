@@ -836,6 +836,21 @@ fn stuck_on_pre_first_turn_session_start(state: &AppState, session_id: &str) -> 
         })
 }
 
+/// Put a live agent session into the state `stuck_on_pre_first_turn_session_start`
+/// recognizes (SessionStart's Protocol-rank `hook-busy` on a Ready composer), for
+/// tests outside this module that drive a real spawn path end to end.
+#[cfg(test)]
+pub(crate) fn latch_pre_first_turn_session_start_for_test(state: &AppState, session_id: &str) {
+    let silence = state
+        .session_maps
+        .silence_states
+        .get(session_id)
+        .expect("silence state");
+    let mut silence = silence.lock();
+    silence.note_explicit_state(SHELL_BUSY, true);
+    silence.cached_screen_activity = AgentScreenActivity::Ready;
+}
+
 /// Reserve an idle agent composer for one injected command.
 ///
 /// `should_inject_now` is only a snapshot. The agent may become busy between

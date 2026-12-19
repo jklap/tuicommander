@@ -1331,6 +1331,65 @@ mod tests {
         super::super::session::close_session(State(state), axum::extract::Path(session_id)).await;
     }
 
+    /// The normal path, end to end: a deferred prompt filed for a Claude sitting
+    /// on its SessionStart latch must be WOKEN by `PEER_MAIL_WAKE` at once, not
+    /// only typed by the 20 s watchdog. The deferred task files the prompt
+    /// without an `agent action=send`-style delivery assignment, so
+    /// `mail_wake_is_obsolete` saw no `TerminalPending` message and swallowed the
+    /// wake as `Typed` (live check 2026-12-19: the prompt arrived ~+25 s, via the
+    /// watchdog only). The watchdog tests above all assume a wake that cannot be
+    /// typed, which is what hid this.
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn deferred_prompt_wake_is_typed_before_the_watchdog() {
+        let state = Arc::new(crate::state::tests_support::make_test_app_state());
+        let session_id = spawn_echo_agent(&state, "deferred-wake-typed").await;
+        crate::pty::latch_pre_first_turn_session_start_for_test(&state, &session_id);
+        let mut timings = fast_timings();
+        timings.watchdog_ms = 30_000;
+        let task = crate::mcp_http::mcp_transport::spawn_deferred_prompt_delivery_with(
+            state.clone(),
+            session_id.clone(),
+            session_id.clone(),
+            None,
+            "woken task".to_string(),
+            timings,
+        );
+        let wake_line = format!("GOT:{}", crate::pty::PEER_MAIL_WAKE);
+        let woken = tokio::time::timeout(std::time::Duration::from_secs(5), async {
+            loop {
+                if screen_text(&state, &session_id).contains(&wake_line) {
+                    return;
+                }
+                tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+            }
+        })
+        .await;
+        let screen = screen_text(&state, &session_id);
+        task.abort();
+        assert!(
+            woken.is_ok(),
+            "the wake notice was never typed (only the watchdog would deliver): {screen}"
+        );
+        assert_eq!(
+            screen.matches(&wake_line).count(),
+            1,
+            "the wake is typed exactly once: {screen}"
+        );
+        assert!(
+            !screen.contains("GOT:woken task"),
+            "the wake points at the inbox; the prompt itself is not typed: {screen}"
+        );
+        assert!(
+            state
+                .agent_inbox
+                .get(&session_id)
+                .is_some_and(|inbox| inbox.iter().any(|m| m.content == "woken task")),
+            "the prompt stays in the inbox for the woken agent to read"
+        );
+        super::super::session::close_session(State(state), axum::extract::Path(session_id)).await;
+    }
+
     /// B2.1: agent spawns exec the binary directly, so they are NOT behind the
     /// plain-shell readiness gate — a child that never goes quiet (never idle)
     /// must still get its id back immediately, not after the gate's bound.

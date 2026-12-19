@@ -805,12 +805,20 @@ pub(crate) fn spawn_deferred_prompt_delivery_with(
         {
             return;
         }
-        let outcome = crate::pty::deliver_notice_to_managed_pty(
-            &state,
-            &pty_session,
-            crate::pty::PEER_MAIL_WAKE,
-        );
-        crate::pty::settle_terminal_delivery(&state, &peer_identity, &msg_id, outcome);
+        // Claim terminal delivery first, like `agent action=send`: a wake for mail
+        // that is not `TerminalPending` is judged obsolete by
+        // `mail_wake_is_obsolete` and silently dropped, which left this prompt to
+        // the watchdog alone. An active waiter owns delivery instead (no wake).
+        if state.assign_agent_delivery(&peer_identity, &msg_id, true)
+            == crate::state::AgentDeliveryAssignment::Terminal
+        {
+            let outcome = crate::pty::deliver_notice_to_managed_pty(
+                &state,
+                &pty_session,
+                crate::pty::PEER_MAIL_WAKE,
+            );
+            crate::pty::settle_terminal_delivery(&state, &peer_identity, &msg_id, outcome);
+        }
 
         // Watchdog. The wake notice only points at the inbox; if it landed before
         // the TUI was ready (or in a dialog) nothing ever reads the prompt — the
