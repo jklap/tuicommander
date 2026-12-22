@@ -5,7 +5,7 @@ description: >
   `fix/command-block-diagnostics`) onto an updated `main`/`origin/main` safely.
   Covers pre-flight conflict reconnaissance, deciding rebase-vs-merge-commit
   and simple-vs-hardened strategy (including an empirical check for whether
-  rerere training will actually pay off), ledger-file (CHANGELOG.md/to-test.md/
+  rerere training will actually pay off), ledger-file (CHANGELOG.md/
   todo.md) noise handling, safety nets, conflict-resolution judgment
   (including the "silent risk" set of files both sides touched that auto-merge
   with no marker), post-resolution compile-error triage, structural + semantic
@@ -53,7 +53,7 @@ The 2026-10-27 re-org (`wip` 524 commits squashed by feature to ~124 on its own 
 byte-identical, before rebasing) is documented in the `reorg-and-rebase-onto-main` skill.
 
 **Before you start: re-org first?** If `<branch>` has hundreds of commits over its merge base,
-or ledger noise dominates (a large share of its commits touch `CHANGELOG.md`/`to-test.md`/
+or ledger noise dominates (a large share of its commits touch `CHANGELOG.md`/
 `docs/FEATURES.md`/`.gitignore`), run the `reorg-and-rebase-onto-main` skill first. It squashes
 the branch by feature on its current base with zero conflicts and an identical tree, collapses
 all ledger edits into one commit, then hands back to this skill (its Phase B) with far fewer
@@ -223,7 +223,7 @@ append-only files getting replayed commit-by-commit):
 - Add a **local-only, uncommitted** union-merge driver for the append-only
   files so they stop conflicting on every single replay:
   ```bash
-  printf 'CHANGELOG.md merge=union\nto-test.md merge=union\ntodo.md merge=union\n' > .git/info/attributes
+  printf 'CHANGELOG.md merge=union\ntodo.md merge=union\n' > .git/info/attributes
   ```
   (Never commit `.git/info/attributes`. If it needs to be worktree-private
   rather than shared with the primary checkout — e.g. the primary checkout
@@ -390,7 +390,7 @@ git merge-tree --write-tree --merge-base="$f^" "$target" "$f" >/dev/null && echo
 
 A fixup whose target commit does not exist anywhere in history (an orphaned
 `fixup!`) cannot be squashed: keep it. Autosquash reorders ledger files
-(CHANGELOG, to-test) and leaves duplicated blocks: restore both from the pre-squash
+(CHANGELOG, todo) and leaves duplicated blocks: restore both from the pre-squash
 tip in one explicit follow-up commit, then prove `git diff <pre-squash-tip> HEAD`
 is empty. Record the fixup → target map in the effort's `plans/` directory.
 
@@ -421,7 +421,7 @@ First done for `wip` (276 commits) onto a `main` that had restructured the codeb
   classifier blocks them and variations are worse. Amend only your own new picks. If a command is denied, stop and report.
 - **Fix review findings as NEW fixup commits on top** (each small, red-green tested, citing the review finding), so each is
   separately reviewable and droppable. Reword messages only once, as the LAST history operation (see Step 11a).
-- **Ledger files:** the union merge driver can garble DELETIONS in CHANGELOG/to-test/todo. After every pick check
+- **Ledger files:** the union merge driver can garble DELETIONS in CHANGELOG/todo. After every pick check
   `git show --numstat` for those files and re-apply the pick's own deletions.
 - **Orchestration shape that worked for 440 picks** (16 batches, ~25 picks each): one worktree means resolvers run
   strictly one after another (Opus, with RULES.md + BINDING-DECISIONS.md + the log), and each finished batch is
@@ -563,7 +563,7 @@ At every stop, `git diff` before `git add` — never stage blind.
   registered, not just its own definition site — the compiler will not find
   a leftover twin for you unless the twin happens to be a second definition
   in the same namespace.
-- **Append-only ledger files (`CHANGELOG.md`, `to-test.md`, `todo.md`):** a
+- **Append-only ledger files (`CHANGELOG.md`, `todo.md`):** a
   conflict where "ours" is empty at a given location does **not** always mean
   "this is a duplicate that the other side will re-add" — it can just as
   easily mean "this content genuinely doesn't exist yet and must be kept."
@@ -700,10 +700,10 @@ that main already shipped must end up **only** under main's version heading —
 entry appears in both sections. Commit as something like `chore(changelog):
 reconcile Unreleased against the vX.Y.Z release`.
 
-For `to-test.md` specifically, check whether main **purged** stale entries
-during the divergence window (a curated cleanup, not just additions) — if
-so, a plain union/keep-both merge will silently resurrect everything main
-deliberately removed. Take main's post-purge structure as the base and
+For the other ledgers (`todo.md`, `SPEC.md`, `docs/FEATURES.md`), check
+whether main **purged** stale entries during the divergence window (a
+curated cleanup, not just additions) — if so, a plain union/keep-both
+merge will silently resurrect everything main deliberately removed. Take main's post-purge structure as the base and
 replay only your branch's entries dated after the purge (or whose subject
 doesn't match one of the removed/refiled items); this needs an actual
 read-through per entry, not a mechanical merge tool.
@@ -712,7 +712,7 @@ read-through per entry, not a mechanical merge tool.
 one `docs(ledgers): ...` commit and this step happens at that single stop instead of afterwards.
 That commit's own diff (`git show <ledgers-commit> -- <file>`) is exactly the branch's net entries
 against the old base: take `main`'s file and re-add those entries, applying the CHANGELOG and
-to-test rules above (`--ours`/`--theirs` each lose one side). Take the union for `.gitignore`;
+purge rules above (`--ours`/`--theirs` each lose one side). Take the union for `.gitignore`;
 the personal `.gitignore` lines are not in it, they live in the personal commit at the tip.
 
 ## Step 6 — Full verification recipe
@@ -794,9 +794,8 @@ it risky — not just that it compiles:
   main bumped a version during the divergence, confirm every file that
   states a version agrees after the rebase.
 - Anything Rust-touching that needs a real running app to observe (this repo's
-  `make dev` never hot-reloads Rust) — don't claim it's verified; add
-  `to-test.md` entries instead, and check whether main already shipped its
-  own entries for the same area that need to survive ledger reconciliation.
+  `make dev` never hot-reloads Rust) — don't claim it's verified; list it as an open manual check in your final
+  report instead.
 - This is a good phase to fan out to a few parallel read-only audit
   subagents, one per risk cluster (e.g. one per architectural seam Step 1
   identified) — explicitly tell each one to verify claims against
@@ -875,7 +874,7 @@ single-file diff review will: a commit mislabeled as a pure formatting
 fix-up that's actually a substantive fix with a false diagnosis in its own
 message, a doc claim that's been stale across two later "fix stale docs"
 commits, a safety-dialog default that doesn't match its own stated goal, or
-a feature with zero `to-test.md` coverage despite needing a restart to
+a feature never verified in a running app despite needing a restart to
 verify. Fold confirmed fixes into their own `fix-up <hash>` commits rather
 than rewriting the original commits again. **Not meaningful if you landed as
 a single merge commit** — there's no per-commit range to review; rely on

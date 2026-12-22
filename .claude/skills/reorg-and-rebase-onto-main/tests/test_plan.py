@@ -6,7 +6,7 @@ import pytest
 
 import plan as P
 
-LEDGERS = ["CHANGELOG.md", "to-test.md", ".gitignore"]
+LEDGERS = ["CHANGELOG.md", "todo.md", ".gitignore"]
 PERSONAL = ["build.sh"]
 PERSONAL_RE = r"^personal scripts$"
 LINES = "".join(f"line {i}\n" for i in range(10))
@@ -148,10 +148,10 @@ def test_window_limits_how_far_back_a_commit_moves(repo, git):
 def make_wip(repo):
     """base + a wip history with two features, ledger edits and a personal commit; (base, tip)."""
     base = repo.commit("base", {"ui": LINES, "git": LINES, "CHANGELOG.md": "# log\n",
-                                "to-test.md": "# to-test\n", ".gitignore": "target/\n"})
+                                "todo.md": "# todo\n", ".gitignore": "target/\n"})
     repo.commit("feat(ui): pane", {**repo.edit("ui", 1, "ui1"), "CHANGELOG.md": "# log\n- ui\n"})
     repo.commit("feat(git): branch", {**repo.edit("git", 1, "git1"), "CHANGELOG.md": "# log\n- ui\n- git\n"})
-    repo.commit("docs: to-test entry", {"to-test.md": "# to-test\n- [ ] ui\n"})
+    repo.commit("docs: todo entry", {"todo.md": "# todo\n- [ ] ui\n"})
     repo.commit("personal scripts", {"build.sh": "#!/bin/sh\n", ".gitignore": "target/\nsecret/\n"})
     repo.commit("fix(ui): pane follow-up", {**repo.edit("ui", 8, "ui2"), ".gitignore": "target/\nsecret/\nnode_modules/\n"})
     return base, repo.git("rev-parse", "HEAD")

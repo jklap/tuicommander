@@ -29,7 +29,7 @@ keywords:
 # Re-org wip, then rebase onto main
 
 `wip` accumulates hundreds of small commits, and most of the cost of rebasing it is not
-its code: it is the ledger files (`CHANGELOG.md`, `to-test.md`, `docs/FEATURES.md`,
+its code: it is the ledger files (`CHANGELOG.md`, `todo.md`, `docs/FEATURES.md`,
 `.gitignore`, ...) that almost every commit touches and that `main` edits constantly, plus
 leftovers of earlier rebases (empty "recording" commits, reconcile/de-duplicate commits,
 lockfile and fmt passes). This skill removes that cost **before** the rebase, in two phases:
@@ -57,7 +57,7 @@ Use the re-org first when any of these hold (measure with Step 0/1 of `rebase-on
 
 - the branch has **hundreds** of commits over its merge base (`git rev-list --count <base>..wip`);
 - **ledger noise dominates**: a large share of commits touch a ledger file
-  (`git log --oneline <base>..wip -- CHANGELOG.md to-test.md docs/FEATURES.md | wc -l`);
+  (`git log --oneline <base>..wip -- CHANGELOG.md todo.md docs/FEATURES.md | wc -l`);
 - many commits touch a file `main` also changed (each one is a possible stop);
 - the history is mostly fix-on-fix, recording commits or leftovers of earlier rebases, so
   replaying it one commit at a time preserves nothing worth the cost.
@@ -92,9 +92,10 @@ rewrite: get the user's go-ahead for it, not just for the rebase.
 |---|---|---|
 | `WIP_BRANCH` | branch to re-org | `wip` |
 | `WIP_UPSTREAM` | the base is `merge-base(WIP_BRANCH, WIP_UPSTREAM)`; its subjects mark "upstream" commits | `origin/main` |
-| `WIP_LEDGERS` | append-only files moved into the one ledgers commit | `CHANGELOG.md to-test.md SPEC.md todo.md docs/FEATURES.md .gitignore` |
+| `WIP_LEDGERS` | append-only files moved into the one ledgers commit | `CHANGELOG.md SPEC.md todo.md docs/FEATURES.md .gitignore` |
 | `WIP_PERSONAL_PATHS` | files that never go upstream, moved into the one personal commit (directories match recursively) | `build.sh force_perms.sh .rsync-filter tuic tuic-script.md tuic.bats .claude/agents` |
 | `WIP_PERSONAL_RE` | subjects of personal commits; the `.gitignore` lines they add go to the personal commit, not the ledgers one | `^personal scripts$\|^ignore \.obsidian$` |
+| `WIP_SCRUBBED_PATHS` | files `main` deleted upstream that wip still edits, moved into the `docs(scrubbed)` tip commit, which Phase B drops (see "Third run" below); an empty set writes no commit | empty (its one file was later dropped on both sides) |
 
 Check before each run: has a new personal file appeared (`git status`, recent "personal
 scripts" commits)? Does a new append-only file deserve ledger treatment? Keep the ledger set
@@ -259,8 +260,8 @@ different:
 - **The ledgers commit** (`docs(ledgers): wip entries for ...`): its own diff is exactly `wip`'s
   net ledger delta against the old base. Resolve each file by taking `main`'s version and
   re-adding `wip`'s entries from `git show <ledgers-commit> -- <file>`; `--theirs`/`--ours`
-  each lose one side. For `.gitignore` take the union. For `to-test.md` and `CHANGELOG.md`
-  apply `rebase-onto-main` Step 5 (purged entries, released versions, one `### Added` etc.).
+  each lose one side. For `.gitignore` take the union. For `CHANGELOG.md` and the other
+  ledgers apply `rebase-onto-main` Step 5 (purged entries, released versions, one `### Added` etc.).
 - **Upstream singletons**: the byte-identical ones are dropped by `git rebase` automatically
   (patch already upstream). Each modified one stops once: take `main`'s side, keep only `wip`'s
   genuine delta, and drop the commit if nothing is left (`git rebase --skip` on an empty
@@ -344,11 +345,12 @@ code that trips our guard scripts, and for tests that encode behavior main has s
 `9f6af42b13` (about 45 conflict stops). What changed in the tooling:
 
 - **Three more tip commits**, between ledgers and personal, each from its own `wip.conf` set: `scrubbed`
-  (`WIP_SCRUBBED_PATHS`: files main deleted but wip edits, here `to-test.md`; DROP this commit in Phase B),
+  (`WIP_SCRUBBED_PATHS`: files main deleted but wip edits, then one manual-verification queue file since dropped on both
+  sides, so the default is now empty; DROP this commit in Phase B),
   `generated` (`WIP_GENERATED_PATHS`: regenerate after the rebase instead of resolving them at stops; DROP and
   regenerate) and `internal` (`WIP_INTERNAL_NAMES`: `AGENTS.md`/`CLAUDE.md` by basename at any depth, kept on wip
   only). `plan.py --extra GROUP=PATHS` writes them; `squash-wip.sh` expands the names against the tip and base trees.
-- **Why**: main's 2.0.0 release commit deleted root `AGENTS.md`/`CLAUDE.md`/`to-test.md`. Inside feature commits that
+- **Why**: main's 2.0.0 release commit deleted root `AGENTS.md`/`CLAUDE.md` and that queue file. Inside feature commits that
   is a modify/delete stop per first touch (63 wip commits touched them).
 - **Phase B**: `git rebase -i` with a `GIT_SEQUENCE_EDITOR` that deletes the `docs(scrubbed)` and
   `chore(regen): generated files` picks; the `internal` pick stops once (`DU AGENTS.md`): `git checkout <wip-squashed> --

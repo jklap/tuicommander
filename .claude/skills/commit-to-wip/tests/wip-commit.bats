@@ -24,7 +24,7 @@ setup() {
   printf 'a1\na2\na3\n' >"$R/src/a.txt"
   printf 'b1\n' >"$R/src/b.txt"
   printf '# Changelog\n' >"$R/CHANGELOG.md"
-  printf '# To test\n' >"$R/to-test.md"
+  printf '# Todo\n' >"$R/todo.md"
   printf 'echo build\n' >"$R/build.sh"
   printf 'target/\n' >"$R/.gitignore"
   git -C "$R" add -A
@@ -32,14 +32,14 @@ setup() {
   cat >"$R/.claude/wip.conf" <<'EOF'
 WIP_BRANCH=${WIP_BRANCH:-wip}
 WIP_UPSTREAM=${WIP_UPSTREAM:-main}
-WIP_LEDGERS=${WIP_LEDGERS:-"CHANGELOG.md to-test.md .gitignore"}
+WIP_LEDGERS=${WIP_LEDGERS:-"CHANGELOG.md todo.md .gitignore"}
 WIP_PERSONAL_PATHS=${WIP_PERSONAL_PATHS:-"build.sh tools .claude/wip.conf"}
 WIP_PERSONAL_RE=${WIP_PERSONAL_RE:-'^personal scripts$'}
 EOF
   git -C "$R" switch -qc wip
   edit src/a.txt 1 A1;            commit "feat(worktree): change a" worktree
   printf 'b2\n' >>"$R/src/b.txt"; commit "feat(git): change b" git
-  printf -- '- a\n' >>"$R/CHANGELOG.md"; printf -- '- a\n' >>"$R/to-test.md"
+  printf -- '- a\n' >>"$R/CHANGELOG.md"; printf -- '- a\n' >>"$R/todo.md"
   commit "docs(ledgers): wip entries" ledgers
   printf 'echo more\n' >>"$R/build.sh"; printf '.obsidian/\n' >>"$R/.gitignore"
   commit "personal scripts" personal
@@ -230,7 +230,7 @@ wc_() { (cd "${C:-$R}" && "$SCRIPT" "$@"); }
 
 @test "land: refuses when check finds errors" {
   feature f1
-  printf 'c\n' >"$W/src/c.txt"; printf -- '- c\n' >>"$W/to-test.md"
+  printf 'c\n' >"$W/src/c.txt"; printf -- '- c\n' >>"$W/todo.md"
   C=$W commit "feat(worktree): add c"
   local w
   w=$(git -C "$R" rev-parse wip)

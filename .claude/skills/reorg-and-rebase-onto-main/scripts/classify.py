@@ -56,7 +56,7 @@ GROUPS = OrderedDict([
     ("scrubbed",       ("docs(scrubbed): files main deleted upstream; drop this commit when rebasing", 94)),
     ("generated",      ("chore(regen): generated files, regenerate after the rebase", 95)),
     ("internal",       ("docs(internal): AGENTS.md and CLAUDE.md, kept on wip only", 96)),
-    ("ledgers",        ("docs(ledgers): wip entries for CHANGELOG, to-test, SPEC, todo, FEATURES and .gitignore", 98)),
+    ("ledgers",        ("docs(ledgers): wip entries for CHANGELOG, SPEC, todo, FEATURES and .gitignore", 98)),
     ("personal",       ("personal scripts", 99)),
 ])
 
@@ -96,7 +96,7 @@ SCOPE = {
     **_scopes("notifications streamdock finder plugins window resume-banner claude-usage wiz-kanban features",
               "features-misc"),
     **_scopes("build bundle deps notices lint rust clippy mobile frontend", "build"),
-    **_scopes("agents AGENTS docs skill skills to-test-cycle comments gitignore changelog to-test ledgers rebase",
+    **_scopes("agents AGENTS docs skill skills comments gitignore changelog ledgers rebase",
               "docs"),
     # compound scopes whose first part would pick the wrong group
     "tunnels,remote": "remote",

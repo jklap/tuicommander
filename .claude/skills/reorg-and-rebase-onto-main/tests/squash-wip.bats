@@ -29,9 +29,9 @@ lines() { local i; for i in 0 1 2 3 4 5 6 7 8 9; do printf '%s\\n' "${1:-}$i"; d
 build_repo() {
   git init -q "$REPO"
   # shellcheck disable=SC2016 # wip.conf is written literally
-  cm base .gitignore 'target/\n' CHANGELOG.md '# log\n' to-test.md '# to-test\n' \
+  cm base .gitignore 'target/\n' CHANGELOG.md '# log\n' todo.md '# todo\n' \
     ui "$(lines ui)" git "$(lines git)" shared "$(lines shared)" \
-    .claude/wip.conf 'WIP_LEDGERS=${WIP_LEDGERS:-"CHANGELOG.md to-test.md .gitignore"}\nWIP_PERSONAL_PATHS=${WIP_PERSONAL_PATHS:-"build.sh"}\n'
+    .claude/wip.conf 'WIP_LEDGERS=${WIP_LEDGERS:-"CHANGELOG.md todo.md .gitignore"}\nWIP_PERSONAL_PATHS=${WIP_PERSONAL_PATHS:-"build.sh"}\n'
   git -C "$REPO" checkout -q -b up
   cm 'fix(git): shared fix' shared "$(lines shared | sed 's/shared3/fixed/')"
   git -C "$REPO" update-ref refs/remotes/origin/main up
@@ -40,7 +40,7 @@ build_repo() {
   cm 'feat(ui): pane' ui "$(lines ui | sed 's/ui1/pane/')" CHANGELOG.md '# log\n- ui\n'
   cm 'feat(git): branch' git "$(lines git | sed 's/git1/branch/')" CHANGELOG.md '# log\n- ui\n- git\n'
   cm 'fix(ui): pane follow-up' ui "$(lines ui | sed 's/ui1/pane/; s/ui8/follow/')" CHANGELOG.md '# log\n- ui\n- git\n- ui2\n'
-  cm 'docs: to-test entry' to-test.md '# to-test\n- [ ] ui\n'
+  cm 'docs: todo entry' todo.md '# todo\n- [ ] ui\n'
   cm 'fix(git): shared fix' shared "$(lines shared | sed 's/shared3/fixed/')"
   cm 'fixup! feat(git): branch' git "$(lines git | sed 's/git1/branch/; s/git8/fixed/')"
   cm 'personal scripts' build.sh '#!/bin/sh\n' .gitignore 'target/\nlocal-secret/\n'
@@ -92,7 +92,7 @@ snapshot() {
   [ "$(git -C "$REPO" show wip-squashed~1:.gitignore)" = "target/" ]
   [ "$(git -C "$REPO" diff --name-only wip-squashed~1 wip-squashed | tr '\n' ' ')" = ".gitignore build.sh " ]
   # Feature commits carry no ledger edits.
-  [ -z "$(git -C "$REPO" diff --name-only main wip-squashed~2 -- CHANGELOG.md to-test.md .gitignore)" ]
+  [ -z "$(git -C "$REPO" diff --name-only main wip-squashed~2 -- CHANGELOG.md todo.md .gitignore)" ]
 }
 
 @test "refuses when wip-squashed already exists" {

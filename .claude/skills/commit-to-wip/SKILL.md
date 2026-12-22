@@ -59,13 +59,13 @@ skill.
 1. **One feature per commit**, conventional subject `type(scope): summary`. Pick a scope that
    `classify.py`'s `SCOPE` table maps to the right group (`feat(worktree)`, `fix(git)`,
    `feat(remote)`, ...). `check` warns when a commit would land in `misc`.
-2. **Ledger files never ride along with code** (`CHANGELOG.md`, `to-test.md`, `SPEC.md`,
-   `todo.md`, `docs/FEATURES.md`, `.gitignore`). Commit them on their own
+2. **Ledger files never ride along with code** (`CHANGELOG.md`, `SPEC.md`, `todo.md`,
+   `docs/FEATURES.md`, `.gitignore`). Commit them on their own
    (`docs(ledgers): ...`), or as `git commit --fixup=<ledgers commit>`. A feature and its
    CHANGELOG entry are therefore two commits:
    ```bash
    git add src/... && git commit -m "feat(worktree): ..."
-   git add CHANGELOG.md to-test.md && git commit --fixup=<ledgers commit>
+   git add CHANGELOG.md todo.md && git commit --fixup=<ledgers commit>
    ```
 3. **Personal paths** (`WIP_PERSONAL_PATHS`: `build.sh`, `tuic`, `.claude/agents`, ...) only ever
    go into `git commit --fixup=<personal commit>`. A new personal file means a `wip.conf` edit
