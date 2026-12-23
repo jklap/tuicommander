@@ -1,17 +1,19 @@
 {"fixture":"src-tauri/src/fixtures/agent_prompts/claude-askuser-multi-question-20261012.tcap","agent":"claude","geometry":[40,120]}
 {"record":2,"state":{"shell":0,"agent":"starting","awaiting":false,"question":null,"confident":false,"last_question":null,"choice_sig":null,"fullscreen":false}}
-{"record":3,"event":{"type":"progress","state":3,"value":0,"_turn_epoch":0}}
+{"record":3,"event":{"type":"progress","state":3,"_turn_epoch":0}}
 {"record":5,"event":{"type":"status-line","task_name":"Schlepping","full_line":"· Schlepping… (running UserPromptSubmit hooks… 0/4 · 0s)","time_info":null,"token_info":null,"_turn_epoch":0}}
 {"record":5,"event":{"type":"shell-state","state":"busy","agent_type":"claude"}}
 {"record":5,"state":{"shell":1,"agent":"working","awaiting":false,"question":null,"confident":false,"last_question":null,"choice_sig":null,"fullscreen":false}}
 {"record":8,"event":{"type":"user-input","content":"","line":6,"_turn_epoch":0}}
 {"record":39,"event":{"type":"shell-state","state":"idle","agent_type":"claude"}}
+{"record":39,"event":{"type":"agent-block","action":"end","line":8,"on_alt_screen":false,"from_transcript_dump":false,"new_dump_generation":false,"_turn_epoch":0}}
 {"record":39,"event":{"type":"user-input","content":"","line":-1,"_turn_epoch":0}}
 {"record":39,"state":{"shell":2,"agent":"idle","awaiting":false,"question":null,"confident":false,"last_question":null,"choice_sig":null,"fullscreen":false}}
-{"record":50,"event":{"type":"progress","state":0,"value":0,"_turn_epoch":0}}
-{"record":59,"event":{"type":"progress","state":3,"value":0,"_turn_epoch":0}}
+{"record":50,"event":{"type":"progress","state":0,"_turn_epoch":0}}
+{"record":59,"event":{"type":"progress","state":3,"_turn_epoch":0}}
 {"record":62,"event":{"type":"status-line","task_name":"Frolicking","full_line":"✢ Frolicking… (running UserPromptSubmit hooks… 0/4 · 0s)","time_info":null,"token_info":null,"_turn_epoch":0}}
 {"record":64,"event":{"type":"shell-state","state":"busy","agent_type":"claude"}}
+{"record":64,"event":{"type":"agent-block","action":"start","line":14,"on_alt_screen":false,"from_transcript_dump":false,"new_dump_generation":false,"_turn_epoch":0}}
 {"record":64,"event":{"type":"user-input","content":"","line":14,"_turn_epoch":0}}
 {"record":64,"state":{"shell":1,"agent":"working","awaiting":false,"question":null,"confident":false,"last_question":null,"choice_sig":null,"fullscreen":false}}
 {"record":105,"event":{"type":"user-input","content":"","line":-1,"_turn_epoch":0}}
@@ -28,7 +30,8 @@
 {"record":127,"state":{"shell":1,"agent":"working","awaiting":false,"question":null,"confident":false,"last_question":null,"choice_sig":null,"fullscreen":false}}
 {"record":128,"event":{"type":"user-input","content":"","line":-1,"_turn_epoch":0}}
 {"record":178,"event":{"type":"shell-state","state":"idle","agent_type":"claude"}}
+{"record":178,"event":{"type":"agent-block","action":"end","line":24,"on_alt_screen":false,"from_transcript_dump":false,"new_dump_generation":false,"_turn_epoch":0}}
 {"record":178,"event":{"type":"user-input","content":"","line":-1,"_turn_epoch":0}}
 {"record":178,"state":{"shell":2,"agent":"idle","awaiting":false,"question":null,"confident":false,"last_question":null,"choice_sig":null,"fullscreen":false}}
-{"record":187,"event":{"type":"progress","state":0,"value":0,"_turn_epoch":0}}
+{"record":187,"event":{"type":"progress","state":0,"_turn_epoch":0}}
 {"ring_len":34537}

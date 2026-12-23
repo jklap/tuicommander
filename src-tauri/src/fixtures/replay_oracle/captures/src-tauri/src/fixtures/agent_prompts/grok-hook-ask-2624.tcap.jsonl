@@ -5,8 +5,8 @@
 {"record":17,"state":{"shell":1,"agent":"working","awaiting":false,"question":null,"confident":false,"last_question":null,"choice_sig":null,"fullscreen":true}}
 {"record":19,"event":{"type":"status-line","task_name":"Starting session","full_line":"⠋ Starting session… 0.0s","time_info":null,"token_info":null,"_turn_epoch":0}}
 {"record":26,"event":{"type":"status-line","task_name":"Waiting for response","full_line":"⠙ Waiting for response… 0.0s                                                                           0.0s [stop]","time_info":null,"token_info":null,"_turn_epoch":0}}
-{"record":27,"event":{"type":"progress","state":3,"value":0,"_turn_epoch":0}}
-{"record":71,"event":{"type":"progress","state":3,"value":0,"_turn_epoch":0}}
+{"record":27,"event":{"type":"progress","state":3,"_turn_epoch":0}}
+{"record":71,"event":{"type":"progress","state":3,"_turn_epoch":0}}
 {"record":89,"event":{"type":"status-line","task_name":"Preparing question","full_line":"⠋ Preparing question… 0.0s                                                                      6.9s ⇣1.31k [stop]","time_info":null,"token_info":null,"_turn_epoch":0}}
 {"record":90,"event":{"type":"status-line","task_name":"Running ask_user_question 0","full_line":"⠋ Running ask_user_question 0.0s                                                                6.9s ⇣20.7k [stop]","time_info":null,"token_info":null,"_turn_epoch":0}}
 {"record":92,"event":{"type":"status-line","task_name":"Waiting on answers for Which colour do you prefer?                                            6","full_line":"⠋ Waiting on answers for Which colour do you prefer?                                            6.9s ⇣20.7k [stop]","time_info":null,"token_info":null,"_turn_epoch":0}}
@@ -16,5 +16,5 @@
 {"record":127,"event":{"type":"choice-cleared","_turn_epoch":0}}
 {"record":127,"event":{"type":"question","prompt_text":"Which colour do you prefer?","confident":true,"_turn_epoch":0}}
 {"record":127,"state":{"shell":1,"agent":"awaiting_input","awaiting":true,"question":"Which colour do you prefer?","confident":true,"last_question":"Which colour do you prefer?","choice_sig":null,"fullscreen":true}}
-{"record":173,"event":{"type":"progress","state":3,"value":0,"_turn_epoch":0}}
+{"record":173,"event":{"type":"progress","state":3,"_turn_epoch":0}}
 {"ring_len":33870}

@@ -2,9 +2,9 @@
 {"record":0,"state":{"shell":0,"agent":"starting","awaiting":false,"question":null,"confident":false,"last_question":null,"choice_sig":null,"fullscreen":false}}
 {"record":5,"event":{"type":"shell-state","state":"busy","agent_type":"claude"}}
 {"record":5,"state":{"shell":1,"agent":"working","awaiting":false,"question":null,"confident":false,"last_question":null,"choice_sig":null,"fullscreen":false}}
-{"record":14,"event":{"type":"progress","state":0,"value":0,"_turn_epoch":0}}
+{"record":14,"event":{"type":"progress","state":0,"_turn_epoch":0}}
 {"record":16,"event":{"type":"status-line","task_name":"Whirring","full_line":"✶ Whirring…","time_info":null,"token_info":null,"_turn_epoch":0}}
-{"record":18,"event":{"type":"progress","state":3,"value":0,"_turn_epoch":0}}
+{"record":18,"event":{"type":"progress","state":3,"_turn_epoch":0}}
 {"record":46,"event":{"type":"user-input","content":"","line":61,"_turn_epoch":0}}
 {"record":64,"event":{"type":"status-line","task_name":"Osmosing","full_line":"✢ Osmosing…","time_info":null,"token_info":null,"_turn_epoch":0}}
 {"record":78,"event":{"type":"intent","text":"Asking the colour question for the UI audit","title":"Colour pick","_turn_epoch":0}}

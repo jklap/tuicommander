@@ -2,13 +2,13 @@
 {"record":0,"state":{"shell":0,"agent":"starting","awaiting":false,"question":null,"confident":false,"last_question":null,"choice_sig":null,"fullscreen":false}}
 {"record":8,"event":{"type":"shell-state","state":"busy","agent_type":"claude"}}
 {"record":8,"state":{"shell":1,"agent":"working","awaiting":false,"question":null,"confident":false,"last_question":null,"choice_sig":null,"fullscreen":false}}
-{"record":21,"event":{"type":"progress","state":0,"value":0,"_turn_epoch":0}}
+{"record":21,"event":{"type":"progress","state":0,"_turn_epoch":0}}
 {"record":23,"event":{"type":"status-line","task_name":"Jitterbugging","full_line":"✳ Jitterbugging…","time_info":null,"token_info":null,"_turn_epoch":0}}
-{"record":25,"event":{"type":"progress","state":3,"value":0,"_turn_epoch":0}}
+{"record":25,"event":{"type":"progress","state":3,"_turn_epoch":0}}
 {"record":26,"event":{"type":"status-line","task_name":"Kneading","full_line":"✳ Kneading… (running Stop hook · 0s)","time_info":null,"token_info":null,"_turn_epoch":0}}
-{"record":57,"event":{"type":"progress","state":0,"value":0,"_turn_epoch":0}}
-{"record":59,"event":{"type":"progress","state":3,"value":0,"_turn_epoch":0}}
+{"record":57,"event":{"type":"progress","state":0,"_turn_epoch":0}}
+{"record":59,"event":{"type":"progress","state":3,"_turn_epoch":0}}
 {"record":61,"event":{"type":"status-line","task_name":"Cerebrating","full_line":"✻ Cerebrating… (running Stop hook · 0s · ↓ 1 tokens)","time_info":null,"token_info":"1 tokens","_turn_epoch":0}}
 {"record":63,"event":{"type":"status-line","task_name":"Tinkering","full_line":"✻ Tinkering… (running Stop hook · 0s · ↓ 1 tokens)","time_info":null,"token_info":"1 tokens","_turn_epoch":0}}
-{"record":66,"event":{"type":"progress","state":0,"value":0,"_turn_epoch":0}}
+{"record":66,"event":{"type":"progress","state":0,"_turn_epoch":0}}
 {"ring_len":13009}

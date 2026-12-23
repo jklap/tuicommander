@@ -1,22 +1,25 @@
 {"fixture":"src-tauri/src/fixtures/agent_prompts/claude-stop-hook-reopen-2837.tcap","agent":"claude","geometry":[40,140]}
 {"record":2,"event":{"type":"shell-state","state":"busy","agent_type":"claude"}}
 {"record":2,"state":{"shell":1,"agent":"working","awaiting":false,"question":null,"confident":false,"last_question":null,"choice_sig":null,"fullscreen":false}}
-{"record":102,"event":{"type":"progress","state":0,"value":0,"_turn_epoch":0}}
+{"record":102,"event":{"type":"progress","state":0,"_turn_epoch":0}}
 {"record":104,"event":{"type":"status-line","task_name":"Fiddle-faddling","full_line":"· Fiddle-faddling…","time_info":null,"token_info":null,"_turn_epoch":0}}
-{"record":106,"event":{"type":"progress","state":3,"value":0,"_turn_epoch":0}}
+{"record":106,"event":{"type":"progress","state":3,"_turn_epoch":0}}
 {"record":194,"event":{"type":"user-input","content":"","line":12,"_turn_epoch":0}}
 {"record":210,"event":{"type":"status-line","task_name":"Burrowing","full_line":"· Burrowing…","time_info":null,"token_info":null,"_turn_epoch":0}}
 {"record":215,"event":{"type":"shell-state","state":"idle","agent_type":"claude"}}
+{"record":215,"event":{"type":"agent-block","action":"end","line":14,"on_alt_screen":false,"from_transcript_dump":false,"new_dump_generation":false,"_turn_epoch":0}}
 {"record":215,"event":{"type":"user-input","content":"","line":-1,"_turn_epoch":0}}
 {"record":215,"state":{"shell":2,"agent":"idle","awaiting":false,"question":null,"confident":false,"last_question":null,"choice_sig":null,"fullscreen":false}}
-{"record":316,"event":{"type":"progress","state":0,"value":0,"_turn_epoch":0}}
-{"record":325,"event":{"type":"progress","state":3,"value":0,"_turn_epoch":0}}
+{"record":316,"event":{"type":"progress","state":0,"_turn_epoch":0}}
+{"record":325,"event":{"type":"progress","state":3,"_turn_epoch":0}}
 {"record":327,"event":{"type":"status-line","task_name":"Cultivating","full_line":"✢ Cultivating… (running UserPromptSubmit hooks… 1/5 · 0s)","time_info":null,"token_info":null,"_turn_epoch":0}}
 {"record":331,"event":{"type":"shell-state","state":"busy","agent_type":"claude"}}
+{"record":331,"event":{"type":"agent-block","action":"start","line":18,"on_alt_screen":false,"from_transcript_dump":false,"new_dump_generation":false,"_turn_epoch":0}}
 {"record":331,"event":{"type":"user-input","content":"","line":18,"_turn_epoch":0}}
 {"record":331,"state":{"shell":1,"agent":"working","awaiting":false,"question":null,"confident":false,"last_question":null,"choice_sig":null,"fullscreen":false}}
 {"record":346,"event":{"type":"shell-state","state":"idle","agent_type":"claude"}}
+{"record":346,"event":{"type":"agent-block","action":"end","line":20,"on_alt_screen":false,"from_transcript_dump":false,"new_dump_generation":false,"_turn_epoch":0}}
 {"record":346,"event":{"type":"user-input","content":"","line":-1,"_turn_epoch":0}}
 {"record":346,"state":{"shell":2,"agent":"idle","awaiting":false,"question":null,"confident":false,"last_question":null,"choice_sig":null,"fullscreen":false}}
-{"record":448,"event":{"type":"progress","state":0,"value":0,"_turn_epoch":0}}
+{"record":448,"event":{"type":"progress","state":0,"_turn_epoch":0}}
 {"ring_len":41739}

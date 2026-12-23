@@ -1,25 +1,28 @@
 {"fixture":"src-tauri/src/fixtures/agent_prompts/claude-suggest-two-turns-2029.tcap","agent":"claude","geometry":[24,80]}
 {"record":0,"state":{"shell":0,"agent":"starting","awaiting":false,"question":null,"confident":false,"last_question":null,"choice_sig":null,"fullscreen":false}}
-{"record":4,"event":{"type":"progress","state":0,"value":0,"_turn_epoch":0}}
+{"record":4,"event":{"type":"progress","state":0,"_turn_epoch":0}}
 {"record":6,"event":{"type":"shell-state","state":"busy","agent_type":"claude"}}
 {"record":6,"state":{"shell":1,"agent":"working","awaiting":false,"question":null,"confident":false,"last_question":null,"choice_sig":null,"fullscreen":false}}
 {"record":15,"event":{"type":"user-input","content":"","line":24,"_turn_epoch":0}}
-{"record":16,"event":{"type":"progress","state":3,"value":0,"_turn_epoch":0}}
+{"record":16,"event":{"type":"progress","state":3,"_turn_epoch":0}}
 {"record":18,"event":{"type":"status-line","task_name":"Sublimating","full_line":"· Sublimating… (running UserPromptSubmit hooks… 0/4 · 0s)","time_info":null,"token_info":null,"_turn_epoch":0}}
 {"record":43,"event":{"type":"status-line","task_name":"Mustering","full_line":"✽ Mustering…","time_info":null,"token_info":null,"_turn_epoch":0}}
 {"record":90,"event":{"type":"intent","text":"Printing the requested marker","title":"Marker test","_turn_epoch":0}}
 {"record":93,"event":{"type":"shell-state","state":"idle","agent_type":"claude"}}
+{"record":93,"event":{"type":"agent-block","action":"end","line":33,"on_alt_screen":false,"from_transcript_dump":false,"new_dump_generation":false,"_turn_epoch":0}}
 {"record":93,"event":{"type":"user-input","content":"","line":-1,"_turn_epoch":0}}
 {"record":93,"state":{"shell":2,"agent":"completed","awaiting":false,"question":null,"confident":false,"last_question":null,"choice_sig":null,"fullscreen":false}}
-{"record":98,"event":{"type":"progress","state":0,"value":0,"_turn_epoch":0}}
-{"record":109,"event":{"type":"progress","state":3,"value":0,"_turn_epoch":0}}
+{"record":98,"event":{"type":"progress","state":0,"_turn_epoch":0}}
+{"record":109,"event":{"type":"progress","state":3,"_turn_epoch":0}}
 {"record":111,"event":{"type":"status-line","task_name":"Hullaballooing","full_line":"· Hullaballooing… (running UserPromptSubmit hooks… 0/4 · 0s)","time_info":null,"token_info":null,"_turn_epoch":0}}
 {"record":112,"event":{"type":"shell-state","state":"busy","agent_type":"claude"}}
+{"record":112,"event":{"type":"agent-block","action":"start","line":37,"on_alt_screen":false,"from_transcript_dump":false,"new_dump_generation":false,"_turn_epoch":0}}
 {"record":112,"event":{"type":"user-input","content":"","line":37,"_turn_epoch":0}}
 {"record":112,"state":{"shell":1,"agent":"working","awaiting":false,"question":null,"confident":false,"last_question":null,"choice_sig":null,"fullscreen":false}}
 {"record":134,"event":{"type":"intent","text":"Acknowledging the selected reply","title":"Marker test","_turn_epoch":0}}
 {"record":139,"event":{"type":"shell-state","state":"idle","agent_type":"claude"}}
+{"record":139,"event":{"type":"agent-block","action":"end","line":43,"on_alt_screen":false,"from_transcript_dump":false,"new_dump_generation":false,"_turn_epoch":0}}
 {"record":139,"event":{"type":"user-input","content":"","line":-1,"_turn_epoch":0}}
 {"record":139,"state":{"shell":2,"agent":"completed","awaiting":false,"question":null,"confident":false,"last_question":null,"choice_sig":null,"fullscreen":false}}
-{"record":145,"event":{"type":"progress","state":0,"value":0,"_turn_epoch":0}}
+{"record":145,"event":{"type":"progress","state":0,"_turn_epoch":0}}
 {"ring_len":22936}

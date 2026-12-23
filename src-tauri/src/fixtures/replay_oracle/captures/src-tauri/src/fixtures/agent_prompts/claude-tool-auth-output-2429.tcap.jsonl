@@ -4,5 +4,5 @@
 {"record":10,"state":{"shell":1,"agent":"working","awaiting":false,"question":null,"confident":false,"last_question":null,"choice_sig":null,"fullscreen":false}}
 {"record":13,"event":{"type":"status-line","task_name":"Puzzling","full_line":"✳ Puzzling…","time_info":null,"token_info":null,"_turn_epoch":0}}
 {"record":19,"event":{"type":"status-line","task_name":"Catapulting","full_line":"✳ Catapulting…","time_info":null,"token_info":null,"_turn_epoch":0}}
-{"record":24,"event":{"type":"agent-block","action":"start","line":8,"_turn_epoch":0}}
+{"record":24,"event":{"type":"agent-block","action":"start","line":8,"on_alt_screen":true,"from_transcript_dump":false,"new_dump_generation":false,"_turn_epoch":0}}
 {"ring_len":5318}

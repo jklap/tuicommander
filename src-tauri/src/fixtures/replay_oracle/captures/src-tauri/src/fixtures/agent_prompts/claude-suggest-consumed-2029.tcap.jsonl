@@ -1,24 +1,27 @@
 {"fixture":"src-tauri/src/fixtures/agent_prompts/claude-suggest-consumed-2029.tcap","agent":"claude","geometry":[24,80]}
 {"record":0,"state":{"shell":0,"agent":"starting","awaiting":false,"question":null,"confident":false,"last_question":null,"choice_sig":null,"fullscreen":false}}
-{"record":5,"event":{"type":"progress","state":0,"value":0,"_turn_epoch":0}}
+{"record":5,"event":{"type":"progress","state":0,"_turn_epoch":0}}
 {"record":7,"event":{"type":"shell-state","state":"busy","agent_type":"claude"}}
 {"record":7,"state":{"shell":1,"agent":"working","awaiting":false,"question":null,"confident":false,"last_question":null,"choice_sig":null,"fullscreen":false}}
-{"record":18,"event":{"type":"progress","state":3,"value":0,"_turn_epoch":0}}
+{"record":18,"event":{"type":"progress","state":3,"_turn_epoch":0}}
 {"record":20,"event":{"type":"status-line","task_name":"Whirring","full_line":"✳ Whirring… (running UserPromptSubmit hooks… 0/4 · 0s)","time_info":null,"token_info":null,"_turn_epoch":0}}
 {"record":21,"event":{"type":"user-input","content":"","line":29,"_turn_epoch":0}}
 {"record":45,"event":{"type":"status-line","task_name":"Grooving","full_line":"✢ Grooving…","time_info":null,"token_info":null,"_turn_epoch":0}}
 {"record":100,"event":{"type":"intent","text":"Printing the requested suggest marker","title":"Suggest marker","_turn_epoch":0}}
 {"record":104,"event":{"type":"shell-state","state":"idle","agent_type":"claude"}}
+{"record":104,"event":{"type":"agent-block","action":"end","line":34,"on_alt_screen":false,"from_transcript_dump":false,"new_dump_generation":false,"_turn_epoch":0}}
 {"record":104,"event":{"type":"user-input","content":"","line":-1,"_turn_epoch":0}}
 {"record":104,"state":{"shell":2,"agent":"completed","awaiting":false,"question":null,"confident":false,"last_question":null,"choice_sig":null,"fullscreen":false}}
-{"record":111,"event":{"type":"progress","state":0,"value":0,"_turn_epoch":0}}
-{"record":121,"event":{"type":"progress","state":3,"value":0,"_turn_epoch":0}}
+{"record":111,"event":{"type":"progress","state":0,"_turn_epoch":0}}
+{"record":121,"event":{"type":"progress","state":3,"_turn_epoch":0}}
 {"record":123,"event":{"type":"status-line","task_name":"Recombobulating","full_line":"· Recombobulating… (running UserPromptSubmit hooks… 0/4 · 0s)","time_info":null,"token_info":null,"_turn_epoch":0}}
 {"record":124,"event":{"type":"shell-state","state":"busy","agent_type":"claude"}}
+{"record":124,"event":{"type":"agent-block","action":"start","line":38,"on_alt_screen":false,"from_transcript_dump":false,"new_dump_generation":false,"_turn_epoch":0}}
 {"record":124,"event":{"type":"user-input","content":"","line":38,"_turn_epoch":0}}
 {"record":124,"state":{"shell":1,"agent":"working","awaiting":false,"question":null,"confident":false,"last_question":null,"choice_sig":null,"fullscreen":false}}
 {"record":150,"event":{"type":"shell-state","state":"idle","agent_type":"claude"}}
+{"record":150,"event":{"type":"agent-block","action":"end","line":40,"on_alt_screen":false,"from_transcript_dump":false,"new_dump_generation":false,"_turn_epoch":0}}
 {"record":150,"event":{"type":"user-input","content":"","line":-1,"_turn_epoch":0}}
 {"record":150,"state":{"shell":2,"agent":"completed","awaiting":false,"question":null,"confident":false,"last_question":null,"choice_sig":null,"fullscreen":false}}
-{"record":156,"event":{"type":"progress","state":0,"value":0,"_turn_epoch":0}}
+{"record":156,"event":{"type":"progress","state":0,"_turn_epoch":0}}
 {"ring_len":20776}

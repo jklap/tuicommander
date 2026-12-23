@@ -704,7 +704,7 @@
       "required": [
         "action"
       ],
-      "description": " Action-specific requirements (checked by the server before dispatch): [{\"if\":{\"properties\":{\"action\":{\"enum\":[\"submit\",\"force_retry\",\"input\",\"output\",\"status\",\"wait\",\"resize\",\"rename\",\"keep_open\",\"suspend\",\"close\",\"kill\",\"pause\",\"resume\"]}},\"required\":[\"action\"]},\"then\":{\"required\":[\"session_id\"]}},{\"if\":{\"properties\":{\"action\":{\"enum\":[\"submit\"]}},\"required\":[\"action\"]},\"then\":{\"required\":[\"input\"]}},{\"if\":{\"properties\":{\"action\":{\"enum\":[\"rename\"]}},\"required\":[\"action\"]},\"then\":{\"required\":[\"name\"]}},{\"if\":{\"properties\":{\"action\":{\"enum\":[\"keep_open\"]}},\"required\":[\"action\"]},\"then\":{\"required\":[\"enabled\"]}},{\"if\":{\"properties\":{\"action\":{\"enum\":[\"declare_worktree\"]}},\"required\":[\"action\"]},\"then\":{\"required\":[\"worktree_path\"]}},{\"if\":{\"properties\":{\"action\":{\"const\":\"input\"}},\"required\":[\"action\"]},\"then\":{\"anyOf\":[{\"required\":[\"input\"]},{\"required\":[\"special_key\"]},{\"required\":[\"pty_description\"]}]}}]"
+      "description": " Action-specific requirements (checked by the server before dispatch): [{\"if\":{\"properties\":{\"action\":{\"enum\":[\"submit\",\"force_retry\",\"input\",\"output\",\"resize\",\"rename\",\"keep_open\",\"suspend\",\"close\",\"kill\",\"pause\",\"resume\",\"status\",\"wait\"]}},\"required\":[\"action\"]},\"then\":{\"required\":[\"session_id\"]}},{\"if\":{\"properties\":{\"action\":{\"enum\":[\"submit\"]}},\"required\":[\"action\"]},\"then\":{\"required\":[\"input\"]}},{\"if\":{\"properties\":{\"action\":{\"enum\":[\"rename\"]}},\"required\":[\"action\"]},\"then\":{\"required\":[\"name\"]}},{\"if\":{\"properties\":{\"action\":{\"enum\":[\"keep_open\"]}},\"required\":[\"action\"]},\"then\":{\"required\":[\"enabled\"]}},{\"if\":{\"properties\":{\"action\":{\"enum\":[\"declare_worktree\"]}},\"required\":[\"action\"]},\"then\":{\"required\":[\"worktree_path\"]}},{\"if\":{\"properties\":{\"action\":{\"const\":\"input\"}},\"required\":[\"action\"]},\"then\":{\"anyOf\":[{\"required\":[\"input\"]},{\"required\":[\"special_key\"]},{\"required\":[\"pty_description\"]}]}}]"
     },
     "agent": {
       "type": "object",
@@ -1278,7 +1278,7 @@
       "properties": {
         "action": {
           "type": "string",
-          "description": "One of: list, add, active, status, branch_integrations, branch_integration, safe_worktrees, worktree_list, worktree_lifecycle, worktree_create, worktree_remove, archived_list, archived_remove, orphan_cleanup_answer, branch_delete, progress_list, get_settings, set_settings, work_item, work_item_act, help",
+          "description": "One of: list, add, active, status, branch_integrations, branch_integration, safe_worktrees, worktree_list, worktree_lifecycle, worktree_create, worktree_remove, worktree_setup_status, archived_list, archived_remove, orphan_cleanup_answer, branch_delete, progress_list, get_settings, set_settings, work_item, work_item_act, help",
           "enum": [
             "list",
             "add",
@@ -1291,6 +1291,7 @@
             "worktree_lifecycle",
             "worktree_create",
             "worktree_remove",
+            "worktree_setup_status",
             "archived_list",
             "archived_remove",
             "orphan_cleanup_answer",
@@ -1305,7 +1306,7 @@
         },
         "path": {
           "type": "string",
-          "description": "Absolute path to git repository (required for worktree_list, worktree_lifecycle, worktree_create, worktree_remove, branch_delete, progress_list, get_settings, set_settings; optional filter for status)"
+          "description": "Absolute path to git repository (required for worktree_list, worktree_lifecycle, worktree_create, worktree_remove, worktree_setup_status, branch_delete, progress_list, get_settings, set_settings; optional filter for status)"
         },
         "reference": {
           "type": "object",
@@ -1393,7 +1394,7 @@
         },
         "branch": {
           "type": "string",
-          "description": "Local branch name (required for worktree_lifecycle, worktree_remove and branch_delete; for worktree_create, a descriptive name for the task, e.g. fix/<topic>; random if omitted)"
+          "description": "Local branch name (required for worktree_lifecycle, worktree_remove, worktree_setup_status and branch_delete; for worktree_create, a descriptive name for the task, e.g. fix/<topic>; random if omitted)"
         },
         "worktree_path": {
           "type": "string",
@@ -1442,12 +1443,16 @@
             }
           },
           "additionalProperties": false
+        },
+        "override_busy": {
+          "description": "action=worktree_remove optional, default false. A worktree live sessions still work in is refused (worktree_busy:, live_sessions); set only after the user confirmed those sessions may be interrupted.",
+          "type": "boolean"
         }
       },
       "required": [
         "action"
       ],
-      "description": " Action-specific requirements (checked by the server before dispatch): [{\"if\":{\"properties\":{\"action\":{\"enum\":[\"add\",\"branch_integrations\",\"branch_integration\",\"safe_worktrees\",\"worktree_list\",\"worktree_lifecycle\",\"worktree_create\",\"worktree_remove\",\"archived_list\",\"archived_remove\",\"orphan_cleanup_answer\",\"branch_delete\",\"progress_list\",\"get_settings\",\"set_settings\"]}},\"required\":[\"action\"]},\"then\":{\"required\":[\"path\"]}},{\"if\":{\"properties\":{\"action\":{\"enum\":[\"set_settings\"]}},\"required\":[\"action\"]},\"then\":{\"required\":[\"settings\"]}},{\"if\":{\"properties\":{\"action\":{\"enum\":[\"branch_integration\",\"worktree_lifecycle\",\"branch_delete\"]}},\"required\":[\"action\"]},\"then\":{\"required\":[\"branch\"]}},{\"if\":{\"properties\":{\"action\":{\"enum\":[\"orphan_cleanup_answer\"]}},\"required\":[\"action\"]},\"then\":{\"required\":[\"decision\"]}},{\"if\":{\"properties\":{\"action\":{\"enum\":[\"work_item_act\"]}},\"required\":[\"action\"]},\"then\":{\"required\":[\"operation\"]}},{\"if\":{\"properties\":{\"action\":{\"const\":\"worktree_remove\"}},\"required\":[\"action\"]},\"then\":{\"anyOf\":[{\"required\":[\"branch\"]},{\"required\":[\"worktree_path\"]}]}}]"
+      "description": " Action-specific requirements (checked by the server before dispatch): [{\"if\":{\"properties\":{\"action\":{\"enum\":[\"add\",\"branch_integrations\",\"branch_integration\",\"safe_worktrees\",\"worktree_list\",\"worktree_lifecycle\",\"worktree_create\",\"worktree_remove\",\"worktree_setup_status\",\"archived_list\",\"archived_remove\",\"orphan_cleanup_answer\",\"branch_delete\",\"progress_list\",\"get_settings\",\"set_settings\"]}},\"required\":[\"action\"]},\"then\":{\"required\":[\"path\"]}},{\"if\":{\"properties\":{\"action\":{\"enum\":[\"branch_integration\",\"worktree_lifecycle\",\"worktree_setup_status\",\"branch_delete\"]}},\"required\":[\"action\"]},\"then\":{\"required\":[\"branch\"]}},{\"if\":{\"properties\":{\"action\":{\"enum\":[\"orphan_cleanup_answer\"]}},\"required\":[\"action\"]},\"then\":{\"required\":[\"decision\"]}},{\"if\":{\"properties\":{\"action\":{\"enum\":[\"set_settings\"]}},\"required\":[\"action\"]},\"then\":{\"required\":[\"settings\"]}},{\"if\":{\"properties\":{\"action\":{\"enum\":[\"work_item_act\"]}},\"required\":[\"action\"]},\"then\":{\"required\":[\"operation\"]}},{\"if\":{\"properties\":{\"action\":{\"const\":\"worktree_remove\"}},\"required\":[\"action\"]},\"then\":{\"anyOf\":[{\"required\":[\"branch\"]},{\"required\":[\"worktree_path\"]}]}}]"
     },
     "story": {
       "required": [
@@ -2267,7 +2272,7 @@
       "required": [
         "action"
       ],
-      "description": " Action-specific requirements (checked by the server before dispatch): [{\"if\":{\"properties\":{\"action\":{\"enum\":[\"design_start\"]}},\"required\":[\"action\"]},\"then\":{\"required\":[\"session_id\"]}},{\"if\":{\"properties\":{\"action\":{\"enum\":[\"design_stop\",\"design_reload\",\"design_navigate\",\"design_screenshot\",\"design_errors\",\"design_eval\"]}},\"required\":[\"action\"]},\"then\":{\"required\":[\"repo_path\"]}},{\"if\":{\"properties\":{\"action\":{\"enum\":[\"design_navigate\"]}},\"required\":[\"action\"]},\"then\":{\"required\":[\"url\"]}},{\"if\":{\"properties\":{\"action\":{\"enum\":[\"design_eval\"]}},\"required\":[\"action\"]},\"then\":{\"required\":[\"script\"]}},{\"if\":{\"properties\":{\"action\":{\"enum\":[\"tab\"]}},\"required\":[\"action\"]},\"then\":{\"required\":[\"id\",\"title\"]}},{\"if\":{\"properties\":{\"action\":{\"enum\":[\"toast\"]}},\"required\":[\"action\"]},\"then\":{\"required\":[\"title\"]}},{\"if\":{\"properties\":{\"action\":{\"enum\":[\"screenshot\"]}},\"required\":[\"action\"]},\"then\":{\"required\":[\"id\"]}},{\"if\":{\"properties\":{\"action\":{\"const\":\"tab\"}},\"required\":[\"action\"]},\"then\":{\"oneOf\":[{\"required\":[\"html\"]},{\"required\":[\"url\"]}]}},{\"if\":{\"properties\":{\"action\":{\"const\":\"confirm\"}},\"required\":[\"action\"]},\"then\":{\"anyOf\":[{\"required\":[\"title\"]},{\"required\":[\"proposalId\"]}]}}]"
+      "description": " Action-specific requirements (checked by the server before dispatch): [{\"if\":{\"properties\":{\"action\":{\"enum\":[\"tab\",\"screenshot\"]}},\"required\":[\"action\"]},\"then\":{\"required\":[\"id\"]}},{\"if\":{\"properties\":{\"action\":{\"enum\":[\"tab\",\"toast\"]}},\"required\":[\"action\"]},\"then\":{\"required\":[\"title\"]}},{\"if\":{\"properties\":{\"action\":{\"enum\":[\"design_start\"]}},\"required\":[\"action\"]},\"then\":{\"required\":[\"session_id\"]}},{\"if\":{\"properties\":{\"action\":{\"enum\":[\"design_stop\",\"design_reload\",\"design_navigate\",\"design_screenshot\",\"design_errors\",\"design_eval\"]}},\"required\":[\"action\"]},\"then\":{\"required\":[\"repo_path\"]}},{\"if\":{\"properties\":{\"action\":{\"enum\":[\"design_navigate\"]}},\"required\":[\"action\"]},\"then\":{\"required\":[\"url\"]}},{\"if\":{\"properties\":{\"action\":{\"enum\":[\"design_eval\"]}},\"required\":[\"action\"]},\"then\":{\"required\":[\"script\"]}},{\"if\":{\"properties\":{\"action\":{\"const\":\"tab\"}},\"required\":[\"action\"]},\"then\":{\"oneOf\":[{\"required\":[\"html\"]},{\"required\":[\"url\"]}]}},{\"if\":{\"properties\":{\"action\":{\"const\":\"confirm\"}},\"required\":[\"action\"]},\"then\":{\"anyOf\":[{\"required\":[\"title\"]},{\"required\":[\"proposalId\"]}]}}]"
     },
     "custom": {
       "type": "object",
@@ -3254,11 +3259,19 @@
       "title": "DebugAction",
       "properties": {
         "session_id": {
-          "type": [
-            "string",
-            "null"
-          ],
-          "description": "PTY session UUID; omit for all sessions."
+          "anyOf": [
+            {
+              "description": "PTY session UUID; omit for all sessions.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            {
+              "description": "PTY session UUID.",
+              "type": "string"
+            }
+          ]
         },
         "level": {
           "type": [
@@ -3297,6 +3310,7 @@
           "type": "string",
           "enum": [
             "agent_detection",
+            "explain_state",
             "logs",
             "sessions",
             "gateway",
@@ -3561,7 +3575,7 @@
           "description": "viewport: drop the emulation and return to the tab size"
         }
       },
-      "description": " Action-specific requirements (checked by the server before dispatch): [{\"if\":{\"properties\":{\"action\":{\"enum\":[\"click\",\"fill\",\"hover\",\"focus\",\"check\",\"select_option\",\"upload\",\"text\"]}},\"required\":[\"action\"]},\"then\":{\"required\":[\"ref\"]}},{\"if\":{\"properties\":{\"action\":{\"enum\":[\"navigate\",\"open\"]}},\"required\":[\"action\"]},\"then\":{\"required\":[\"url\"]}},{\"if\":{\"properties\":{\"action\":{\"enum\":[\"select\"]}},\"required\":[\"action\"]},\"then\":{\"required\":[\"tab\"]}},{\"if\":{\"properties\":{\"action\":{\"enum\":[\"press\"]}},\"required\":[\"action\"]},\"then\":{\"required\":[\"key\"]}},{\"if\":{\"properties\":{\"action\":{\"enum\":[\"type\",\"insert_text\"]}},\"required\":[\"action\"]},\"then\":{\"required\":[\"text\"]}},{\"if\":{\"properties\":{\"action\":{\"enum\":[\"upload\"]}},\"required\":[\"action\"]},\"then\":{\"required\":[\"paths\"]}},{\"if\":{\"properties\":{\"action\":{\"enum\":[\"drag\"]}},\"required\":[\"action\"]},\"then\":{\"required\":[\"from\",\"to\"]}},{\"if\":{\"properties\":{\"action\":{\"enum\":[\"mouse\"]}},\"required\":[\"action\"]},\"then\":{\"required\":[\"x\",\"y\"]}},{\"if\":{\"properties\":{\"action\":{\"const\":\"viewport\"}},\"required\":[\"action\"]},\"then\":{\"anyOf\":[{\"required\":[\"reset\"]},{\"required\":[\"width\",\"height\"]}]}},{\"if\":{\"properties\":{\"action\":{\"const\":\"fill\"}},\"required\":[\"action\"]},\"then\":{\"anyOf\":[{\"required\":[\"value\"]},{\"required\":[\"secret\"]}]}},{\"if\":{\"properties\":{\"action\":{\"const\":\"eval\"}},\"required\":[\"action\"]},\"then\":{\"anyOf\":[{\"required\":[\"function\"]},{\"required\":[\"script\"]}]}},{\"if\":{\"properties\":{\"action\":{\"const\":\"wait\"}},\"required\":[\"action\"]},\"then\":{\"anyOf\":[{\"required\":[\"text\"]},{\"required\":[\"url\"]},{\"required\":[\"selector\"]},{\"required\":[\"load\"]}]}}]"
+      "description": " Action-specific requirements (checked by the server before dispatch): [{\"if\":{\"properties\":{\"action\":{\"enum\":[\"open\",\"navigate\"]}},\"required\":[\"action\"]},\"then\":{\"required\":[\"url\"]}},{\"if\":{\"properties\":{\"action\":{\"enum\":[\"select\"]}},\"required\":[\"action\"]},\"then\":{\"required\":[\"tab\"]}},{\"if\":{\"properties\":{\"action\":{\"enum\":[\"text\",\"click\",\"fill\",\"hover\",\"focus\",\"check\",\"select_option\",\"upload\"]}},\"required\":[\"action\"]},\"then\":{\"required\":[\"ref\"]}},{\"if\":{\"properties\":{\"action\":{\"enum\":[\"type\",\"insert_text\"]}},\"required\":[\"action\"]},\"then\":{\"required\":[\"text\"]}},{\"if\":{\"properties\":{\"action\":{\"enum\":[\"press\"]}},\"required\":[\"action\"]},\"then\":{\"required\":[\"key\"]}},{\"if\":{\"properties\":{\"action\":{\"enum\":[\"drag\"]}},\"required\":[\"action\"]},\"then\":{\"required\":[\"from\",\"to\"]}},{\"if\":{\"properties\":{\"action\":{\"enum\":[\"upload\"]}},\"required\":[\"action\"]},\"then\":{\"required\":[\"paths\"]}},{\"if\":{\"properties\":{\"action\":{\"enum\":[\"mouse\"]}},\"required\":[\"action\"]},\"then\":{\"required\":[\"x\",\"y\"]}},{\"if\":{\"properties\":{\"action\":{\"const\":\"fill\"}},\"required\":[\"action\"]},\"then\":{\"anyOf\":[{\"required\":[\"value\"]},{\"required\":[\"secret\"]}]}},{\"if\":{\"properties\":{\"action\":{\"const\":\"wait\"}},\"required\":[\"action\"]},\"then\":{\"anyOf\":[{\"required\":[\"text\"]},{\"required\":[\"url\"]},{\"required\":[\"selector\"]},{\"required\":[\"load\"]}]}},{\"if\":{\"properties\":{\"action\":{\"const\":\"viewport\"}},\"required\":[\"action\"]},\"then\":{\"anyOf\":[{\"required\":[\"reset\"]},{\"required\":[\"width\",\"height\"]}]}},{\"if\":{\"properties\":{\"action\":{\"const\":\"eval\"}},\"required\":[\"action\"]},\"then\":{\"anyOf\":[{\"required\":[\"function\"]},{\"required\":[\"script\"]}]}}]"
     }
   },
   "validating": {
@@ -4279,8 +4293,6 @@
                   "force_retry",
                   "input",
                   "output",
-                  "status",
-                  "wait",
                   "resize",
                   "rename",
                   "keep_open",
@@ -4288,7 +4300,9 @@
                   "close",
                   "kill",
                   "pause",
-                  "resume"
+                  "resume",
+                  "status",
+                  "wait"
                 ]
               }
             },
@@ -5152,7 +5166,7 @@
       "properties": {
         "action": {
           "type": "string",
-          "description": "One of: list, add, active, status, branch_integrations, branch_integration, safe_worktrees, worktree_list, worktree_lifecycle, worktree_create, worktree_remove, archived_list, archived_remove, orphan_cleanup_answer, branch_delete, progress_list, get_settings, set_settings, work_item, work_item_act, help",
+          "description": "One of: list, add, active, status, branch_integrations, branch_integration, safe_worktrees, worktree_list, worktree_lifecycle, worktree_create, worktree_remove, worktree_setup_status, archived_list, archived_remove, orphan_cleanup_answer, branch_delete, progress_list, get_settings, set_settings, work_item, work_item_act, help",
           "enum": [
             "list",
             "add",
@@ -5165,6 +5179,7 @@
             "worktree_lifecycle",
             "worktree_create",
             "worktree_remove",
+            "worktree_setup_status",
             "archived_list",
             "archived_remove",
             "orphan_cleanup_answer",
@@ -5179,7 +5194,7 @@
         },
         "path": {
           "type": "string",
-          "description": "Absolute path to git repository (required for worktree_list, worktree_lifecycle, worktree_create, worktree_remove, branch_delete, progress_list, get_settings, set_settings; optional filter for status)"
+          "description": "Absolute path to git repository (required for worktree_list, worktree_lifecycle, worktree_create, worktree_remove, worktree_setup_status, branch_delete, progress_list, get_settings, set_settings; optional filter for status)"
         },
         "reference": {
           "type": "object",
@@ -5267,7 +5282,7 @@
         },
         "branch": {
           "type": "string",
-          "description": "Local branch name (required for worktree_lifecycle, worktree_remove and branch_delete; for worktree_create, a descriptive name for the task, e.g. fix/<topic>; random if omitted)"
+          "description": "Local branch name (required for worktree_lifecycle, worktree_remove, worktree_setup_status and branch_delete; for worktree_create, a descriptive name for the task, e.g. fix/<topic>; random if omitted)"
         },
         "worktree_path": {
           "type": "string",
@@ -5316,6 +5331,10 @@
             }
           },
           "additionalProperties": false
+        },
+        "override_busy": {
+          "description": "action=worktree_remove optional, default false. A worktree live sessions still work in is refused (worktree_busy:, live_sessions); set only after the user confirmed those sessions may be interrupted.",
+          "type": "boolean"
         }
       },
       "required": [
@@ -5335,6 +5354,7 @@
                   "worktree_lifecycle",
                   "worktree_create",
                   "worktree_remove",
+                  "worktree_setup_status",
                   "archived_list",
                   "archived_remove",
                   "orphan_cleanup_answer",
@@ -5360,27 +5380,9 @@
             "properties": {
               "action": {
                 "enum": [
-                  "set_settings"
-                ]
-              }
-            },
-            "required": [
-              "action"
-            ]
-          },
-          "then": {
-            "required": [
-              "settings"
-            ]
-          }
-        },
-        {
-          "if": {
-            "properties": {
-              "action": {
-                "enum": [
                   "branch_integration",
                   "worktree_lifecycle",
+                  "worktree_setup_status",
                   "branch_delete"
                 ]
               }
@@ -5411,6 +5413,25 @@
           "then": {
             "required": [
               "decision"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "action": {
+                "enum": [
+                  "set_settings"
+                ]
+              }
+            },
+            "required": [
+              "action"
+            ]
+          },
+          "then": {
+            "required": [
+              "settings"
             ]
           }
         },
@@ -10216,6 +10237,46 @@
             "properties": {
               "action": {
                 "enum": [
+                  "tab",
+                  "screenshot"
+                ]
+              }
+            },
+            "required": [
+              "action"
+            ]
+          },
+          "then": {
+            "required": [
+              "id"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "action": {
+                "enum": [
+                  "tab",
+                  "toast"
+                ]
+              }
+            },
+            "required": [
+              "action"
+            ]
+          },
+          "then": {
+            "required": [
+              "title"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "action": {
+                "enum": [
                   "design_start"
                 ]
               }
@@ -10289,64 +10350,6 @@
           "then": {
             "required": [
               "script"
-            ]
-          }
-        },
-        {
-          "if": {
-            "properties": {
-              "action": {
-                "enum": [
-                  "tab"
-                ]
-              }
-            },
-            "required": [
-              "action"
-            ]
-          },
-          "then": {
-            "required": [
-              "id",
-              "title"
-            ]
-          }
-        },
-        {
-          "if": {
-            "properties": {
-              "action": {
-                "enum": [
-                  "toast"
-                ]
-              }
-            },
-            "required": [
-              "action"
-            ]
-          },
-          "then": {
-            "required": [
-              "title"
-            ]
-          }
-        },
-        {
-          "if": {
-            "properties": {
-              "action": {
-                "enum": [
-                  "screenshot"
-                ]
-              }
-            },
-            "required": [
-              "action"
-            ]
-          },
-          "then": {
-            "required": [
-              "id"
             ]
           }
         },
@@ -12264,31 +12267,48 @@
         {
           "type": "object",
           "properties": {
+            "action": {
+              "type": "string",
+              "const": "explain_state"
+            },
+            "session_id": {
+              "description": "PTY session UUID.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "action",
+            "session_id"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "action": {
+              "type": "string",
+              "const": "logs"
+            },
             "level": {
+              "description": "Log level filter: debug, info, warn, error.",
               "type": [
                 "string",
                 "null"
-              ],
-              "description": "Log level filter: debug, info, warn, error."
+              ]
             },
             "source": {
+              "description": "Log source filter.",
               "type": [
                 "string",
                 "null"
-              ],
-              "description": "Log source filter."
+              ]
             },
             "limit": {
+              "description": "Max entries; defaults to 50.",
               "type": [
                 "integer",
                 "null"
               ],
-              "format": "int64",
-              "description": "Max entries; defaults to 50."
-            },
-            "action": {
-              "type": "string",
-              "const": "logs"
+              "format": "int64"
             }
           },
           "required": [
@@ -12310,16 +12330,16 @@
         {
           "type": "object",
           "properties": {
-            "reset": {
-              "type": [
-                "boolean",
-                "null"
-              ],
-              "description": "Start a new metrics window after reading."
-            },
             "action": {
               "type": "string",
               "const": "gateway"
+            },
+            "reset": {
+              "description": "Start a new metrics window after reading.",
+              "type": [
+                "boolean",
+                "null"
+              ]
             }
           },
           "required": [
@@ -12329,13 +12349,13 @@
         {
           "type": "object",
           "properties": {
-            "script": {
-              "type": "string",
-              "description": "JavaScript to execute in the WebView. See help for the window.__TUIC__ API."
-            },
             "action": {
               "type": "string",
               "const": "invoke_js"
+            },
+            "script": {
+              "description": "JavaScript to execute in the WebView. See help for the window.__TUIC__ API.",
+              "type": "string"
             }
           },
           "required": [
@@ -12663,34 +12683,8 @@
             "properties": {
               "action": {
                 "enum": [
-                  "click",
-                  "fill",
-                  "hover",
-                  "focus",
-                  "check",
-                  "select_option",
-                  "upload",
-                  "text"
-                ]
-              }
-            },
-            "required": [
-              "action"
-            ]
-          },
-          "then": {
-            "required": [
-              "ref"
-            ]
-          }
-        },
-        {
-          "if": {
-            "properties": {
-              "action": {
-                "enum": [
-                  "navigate",
-                  "open"
+                  "open",
+                  "navigate"
                 ]
               }
             },
@@ -12728,7 +12722,14 @@
             "properties": {
               "action": {
                 "enum": [
-                  "press"
+                  "text",
+                  "click",
+                  "fill",
+                  "hover",
+                  "focus",
+                  "check",
+                  "select_option",
+                  "upload"
                 ]
               }
             },
@@ -12738,7 +12739,7 @@
           },
           "then": {
             "required": [
-              "key"
+              "ref"
             ]
           }
         },
@@ -12767,7 +12768,7 @@
             "properties": {
               "action": {
                 "enum": [
-                  "upload"
+                  "press"
                 ]
               }
             },
@@ -12777,7 +12778,7 @@
           },
           "then": {
             "required": [
-              "paths"
+              "key"
             ]
           }
         },
@@ -12806,6 +12807,25 @@
             "properties": {
               "action": {
                 "enum": [
+                  "upload"
+                ]
+              }
+            },
+            "required": [
+              "action"
+            ]
+          },
+          "then": {
+            "required": [
+              "paths"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "action": {
+                "enum": [
                   "mouse"
                 ]
               }
@@ -12818,33 +12838,6 @@
             "required": [
               "x",
               "y"
-            ]
-          }
-        },
-        {
-          "if": {
-            "properties": {
-              "action": {
-                "const": "viewport"
-              }
-            },
-            "required": [
-              "action"
-            ]
-          },
-          "then": {
-            "anyOf": [
-              {
-                "required": [
-                  "reset"
-                ]
-              },
-              {
-                "required": [
-                  "width",
-                  "height"
-                ]
-              }
             ]
           }
         },
@@ -12869,32 +12862,6 @@
               {
                 "required": [
                   "secret"
-                ]
-              }
-            ]
-          }
-        },
-        {
-          "if": {
-            "properties": {
-              "action": {
-                "const": "eval"
-              }
-            },
-            "required": [
-              "action"
-            ]
-          },
-          "then": {
-            "anyOf": [
-              {
-                "required": [
-                  "function"
-                ]
-              },
-              {
-                "required": [
-                  "script"
                 ]
               }
             ]
@@ -12931,6 +12898,59 @@
               {
                 "required": [
                   "load"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "action": {
+                "const": "viewport"
+              }
+            },
+            "required": [
+              "action"
+            ]
+          },
+          "then": {
+            "anyOf": [
+              {
+                "required": [
+                  "reset"
+                ]
+              },
+              {
+                "required": [
+                  "width",
+                  "height"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "action": {
+                "const": "eval"
+              }
+            },
+            "required": [
+              "action"
+            ]
+          },
+          "then": {
+            "anyOf": [
+              {
+                "required": [
+                  "function"
+                ]
+              },
+              {
+                "required": [
+                  "script"
                 ]
               }
             ]

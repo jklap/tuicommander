@@ -4,8 +4,6 @@
 # Regenerate: pnpm vitest run src/__tests__/transport.test.ts -u
 acp-notice
 agent-edit-observed
-agent-wrap-prompt
-agent-wrap-prompt-resolved
 ai-chat-selection-changed
 automation-run-changed
 background-mode-changed
@@ -18,6 +16,7 @@ close-html-tabs
 content-search-batch
 content-search-error
 ctrl-tab
+custom-mods-changed
 design-mode-changed
 dictation-backend-info
 dictation-download-progress

@@ -2,12 +2,12 @@
 {"record":0,"state":{"shell":0,"agent":"starting","awaiting":false,"question":null,"confident":false,"last_question":null,"choice_sig":null,"fullscreen":false}}
 {"record":8,"event":{"type":"shell-state","state":"busy","agent_type":"claude"}}
 {"record":8,"state":{"shell":1,"agent":"working","awaiting":false,"question":null,"confident":false,"last_question":null,"choice_sig":null,"fullscreen":false}}
-{"record":21,"event":{"type":"progress","state":0,"value":0,"_turn_epoch":0}}
+{"record":21,"event":{"type":"progress","state":0,"_turn_epoch":0}}
 {"record":23,"event":{"type":"status-line","task_name":"Tempering","full_line":"✳ Tempering…","time_info":null,"token_info":null,"_turn_epoch":0}}
-{"record":25,"event":{"type":"progress","state":3,"value":0,"_turn_epoch":0}}
+{"record":25,"event":{"type":"progress","state":3,"_turn_epoch":0}}
 {"record":26,"event":{"type":"status-line","task_name":"Ionizing","full_line":"✳ Ionizing… (running Stop hook · 0s)","time_info":null,"token_info":null,"_turn_epoch":0}}
-{"record":33,"event":{"type":"progress","state":0,"value":0,"_turn_epoch":0}}
-{"record":41,"event":{"type":"progress","state":3,"value":0,"_turn_epoch":0}}
+{"record":33,"event":{"type":"progress","state":0,"_turn_epoch":0}}
+{"record":41,"event":{"type":"progress","state":3,"_turn_epoch":0}}
 {"record":43,"event":{"type":"status-line","task_name":"Transfiguring","full_line":"✽ Transfiguring…","time_info":null,"token_info":null,"_turn_epoch":0}}
-{"record":47,"event":{"type":"progress","state":0,"value":0,"_turn_epoch":0}}
+{"record":47,"event":{"type":"progress","state":0,"_turn_epoch":0}}
 {"ring_len":12327}

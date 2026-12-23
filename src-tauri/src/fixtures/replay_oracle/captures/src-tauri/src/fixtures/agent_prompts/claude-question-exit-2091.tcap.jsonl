@@ -4,8 +4,8 @@
 {"record":1,"state":{"shell":2,"agent":"idle","awaiting":false,"question":null,"confident":false,"last_question":null,"choice_sig":null,"fullscreen":false}}
 {"record":2,"event":{"type":"shell-state","state":"busy","agent_type":"claude"}}
 {"record":2,"state":{"shell":1,"agent":"working","awaiting":false,"question":null,"confident":false,"last_question":null,"choice_sig":null,"fullscreen":false}}
-{"record":24,"event":{"type":"progress","state":0,"value":0,"_turn_epoch":0}}
-{"record":37,"event":{"type":"progress","state":3,"value":0,"_turn_epoch":0}}
+{"record":24,"event":{"type":"progress","state":0,"_turn_epoch":0}}
+{"record":37,"event":{"type":"progress","state":3,"_turn_epoch":0}}
 {"record":39,"event":{"type":"status-line","task_name":"Finagling","full_line":"✶ Finagling… (running UserPromptSubmit hooks… 0/4 · 0s)","time_info":null,"token_info":null,"_turn_epoch":0}}
 {"record":40,"event":{"type":"user-input","content":"","line":15,"_turn_epoch":0}}
 {"record":100,"event":{"type":"status-line","task_name":"Beaming","full_line":"✶ Beaming…","time_info":null,"token_info":null,"_turn_epoch":0}}
@@ -16,9 +16,10 @@
 {"record":137,"event":{"type":"question","prompt_text":"Enter to select · ↑/↓ to navigate · Esc to cancel","confident":true,"_turn_epoch":0}}
 {"record":137,"event":{"type":"choice-prompt","title":"Proceed with the isolated exit regression check?","options":[{"key":"1","label":"Yes","highlighted":true,"destructive":false},{"key":"2","label":"No","highlighted":false,"destructive":true},{"key":"3","label":"Type something.","highlighted":false,"destructive":false},{"key":"4","label":"Chat about this","highlighted":false,"destructive":false}],"selection_mode":"navigate-enter","dismiss_key":"cancel","_turn_epoch":0}}
 {"record":137,"state":{"shell":1,"agent":"awaiting_input","awaiting":true,"question":"Proceed with the isolated exit regression check?","confident":true,"last_question":"Enter to select · ↑/↓ to navigate · Esc to cancel","choice_sig":"Proceed with the isolated exit regression check?|1,2,3,4","fullscreen":false}}
-{"record":141,"event":{"type":"progress","state":0,"value":0,"_turn_epoch":0}}
+{"record":141,"event":{"type":"progress","state":0,"_turn_epoch":0}}
 {"record":144,"event":{"type":"protocol-question-cleared"}}
 {"record":144,"event":{"type":"shell-state","state":"idle","agent_type":"claude"}}
+{"record":144,"event":{"type":"agent-block","action":"end","line":33,"on_alt_screen":false,"from_transcript_dump":false,"new_dump_generation":false,"_turn_epoch":0}}
 {"record":144,"event":{"type":"user-input","content":"","line":-1,"_turn_epoch":0}}
 {"record":144,"state":{"shell":2,"agent":"idle","awaiting":false,"question":null,"confident":false,"last_question":"Enter to select · ↑/↓ to navigate · Esc to cancel","choice_sig":"Proceed with the isolated exit regression check?|1,2,3,4","fullscreen":false}}
 {"ring_len":19857}

@@ -73,6 +73,7 @@
 /api/plugins/x/register
 /api/plugins/x/settings
 /api/plugins/x/unregister
+/attachments/trust
 /audio/output-devices
 /automations/action
 /bots
@@ -128,8 +129,11 @@
 /config/project-mcp-upstreams
 /config/prompt-library
 /config/remote-connections
+/config/remote-connections/probe-direct-tls
 /config/remote-connections/status
+/config/remote-connections/test
 /config/remote-connections/x
+/config/remote-connections/x/configure-ssh-password
 /config/remote-connections/x/connect
 /config/remote-connections/x/install
 /config/remote-connections/x/password
@@ -143,6 +147,9 @@
 /config/repositories
 /config/repositories/stale-temp
 /config/scratchpad-path
+/config/ssh-daemon/x/plan
+/config/ssh-daemon/x/start
+/config/ssh-daemon/x/stop
 /config/telegram
 /config/themes
 /config/ui-prefs
@@ -197,7 +204,9 @@
 /ego/providers
 /ego/providers/model
 /ego/usage
+/exec/background-command
 /exec/shell-script
+/exec/shell-support
 /fs/copy
 /fs/copy-abs
 /fs/create-file
@@ -358,6 +367,12 @@
 /repo/remove-orphan
 /repo/review-suggestion
 /repo/run-git
+/repo/session-review
+/repo/session-review/revert-file
+/repo/session-review/revert-step
+/repo/session-review/sessions
+/repo/session-review/unwatch
+/repo/session-review/watch
 /repo/stage
 /repo/stash
 /repo/stash/apply
@@ -375,6 +390,7 @@
 /repo/working-tree-status
 /repo/worktree-diagnostic/resolve
 /repo/worktree-dirty
+/scrollback
 /secrets/forms/submit
 /sessions
 /sessions/agent
@@ -382,9 +398,12 @@
 /sessions/wake
 /sessions/worktree
 /sessions/x
+/sessions/x/accent-color
 /sessions/x/chat-view
 /sessions/x/chat-view/messages/x/full-text
 /sessions/x/discussion
+/sessions/x/explain-state
+/sessions/x/focus
 /sessions/x/force-retry
 /sessions/x/foreground
 /sessions/x/has-foreground
@@ -406,6 +425,10 @@
 /sessions/x/submit
 /sessions/x/terminal/cursor-line
 /sessions/x/terminal/hyperlink-span
+/sessions/x/terminal/image
+/sessions/x/terminal/image-meta
+/sessions/x/terminal/image-placements
+/sessions/x/terminal/image-ref
 /sessions/x/terminal/lines
 /sessions/x/terminal/logical-line
 /sessions/x/terminal/request-frame
@@ -427,6 +450,8 @@
 /stats
 /stories/action
 /stories/capabilities
+/streamdock/devices
+/streamdock/status
 /system/check-update
 /system/home-directory
 /system/local-ip
@@ -452,6 +477,7 @@
 /tunnels/start/x
 /tunnels/status/x
 /tunnels/stop/x
+/ui/action
 /watchers/dir
 /watchers/hot-repos
 /watchers/repo

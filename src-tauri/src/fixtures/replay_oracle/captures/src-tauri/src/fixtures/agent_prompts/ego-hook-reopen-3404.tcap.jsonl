@@ -2,6 +2,7 @@
 {"record":0,"event":{"type":"shell-state","state":"busy","agent_type":"ego"}}
 {"record":0,"state":{"shell":1,"agent":"working","awaiting":false,"question":null,"confident":false,"last_question":null,"choice_sig":null,"fullscreen":false}}
 {"record":7,"event":{"type":"shell-state","state":"idle","agent_type":"ego"}}
+{"record":7,"event":{"type":"agent-block","action":"end","line":21,"on_alt_screen":false,"from_transcript_dump":false,"new_dump_generation":false,"_turn_epoch":0}}
 {"record":7,"event":{"type":"user-input","content":"","line":-1,"_turn_epoch":0}}
 {"record":7,"event":{"type":"progress","state":0,"value":0,"_turn_epoch":0}}
 {"record":7,"state":{"shell":2,"agent":"idle","awaiting":false,"question":null,"confident":false,"last_question":null,"choice_sig":null,"fullscreen":false}}
@@ -10,10 +11,12 @@
 {"record":15,"event":{"type":"progress","state":0,"value":0,"_turn_epoch":0}}
 {"record":15,"state":{"shell":1,"agent":"working","awaiting":false,"question":null,"confident":false,"last_question":null,"choice_sig":null,"fullscreen":false}}
 {"record":24,"event":{"type":"shell-state","state":"idle","agent_type":"ego"}}
+{"record":24,"event":{"type":"agent-block","action":"end","line":27,"on_alt_screen":false,"from_transcript_dump":false,"new_dump_generation":false,"_turn_epoch":0}}
 {"record":24,"event":{"type":"user-input","content":"","line":-1,"_turn_epoch":0}}
 {"record":24,"event":{"type":"turn-outcome","outcome":"completed","_turn_epoch":0}}
 {"record":24,"state":{"shell":2,"agent":"idle","awaiting":false,"question":null,"confident":false,"last_question":null,"choice_sig":null,"fullscreen":false}}
 {"record":26,"event":{"type":"shell-state","state":"busy","agent_type":"ego"}}
+{"record":26,"event":{"type":"agent-block","action":"start","line":27,"on_alt_screen":false,"from_transcript_dump":false,"new_dump_generation":false,"_turn_epoch":0}}
 {"record":26,"event":{"type":"user-input","content":"","line":27,"_turn_epoch":0}}
 {"record":26,"state":{"shell":1,"agent":"working","awaiting":false,"question":null,"confident":false,"last_question":null,"choice_sig":null,"fullscreen":false}}
 {"ring_len":4873}

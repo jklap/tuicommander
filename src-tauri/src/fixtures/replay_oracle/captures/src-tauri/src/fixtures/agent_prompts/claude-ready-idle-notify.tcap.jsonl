@@ -3,5 +3,5 @@
 {"record":1,"event":{"type":"shell-state","state":"busy","agent_type":"claude"}}
 {"record":1,"state":{"shell":1,"agent":"working","awaiting":false,"question":null,"confident":false,"last_question":null,"choice_sig":null,"fullscreen":false}}
 {"record":3,"event":{"type":"status-line","task_name":"Philosophising","full_line":"· Philosophising… (running stop hooks… 0/2 · 28s · ↓ 1.6k tokens)","time_info":null,"token_info":"1.6k tokens","_turn_epoch":0}}
-{"record":6,"event":{"type":"progress","state":0,"value":0,"_turn_epoch":0}}
+{"record":6,"event":{"type":"progress","state":0,"_turn_epoch":0}}
 {"ring_len":3995}

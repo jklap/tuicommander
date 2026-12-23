@@ -1,6 +1,7 @@
 {"fixture":"src-tauri/src/fixtures/agent_prompts/codex-first-plan-narrow-2094.tcap","agent":"codex","geometry":[41,36]}
 {"record":0,"state":{"shell":0,"agent":"starting","awaiting":false,"question":null,"confident":false,"last_question":null,"choice_sig":null,"fullscreen":false}}
 {"record":22,"event":{"type":"shell-state","state":"busy","agent_type":"codex"}}
+{"record":22,"event":{"type":"agent-block","action":"start","line":21,"on_alt_screen":false,"from_transcript_dump":false,"new_dump_generation":false,"_turn_epoch":0}}
 {"record":22,"event":{"type":"user-input","content":"","line":-1,"_turn_epoch":0}}
 {"record":22,"state":{"shell":1,"agent":"working","awaiting":false,"question":null,"confident":false,"last_question":null,"choice_sig":null,"fullscreen":false}}
 {"record":25,"event":{"type":"status-line","task_name":"Working","full_line":"• Working (0s • esc to interrupt)","time_info":"0s","token_info":null,"_turn_epoch":0}}

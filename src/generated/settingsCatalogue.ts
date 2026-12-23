@@ -889,81 +889,13 @@ export const settingsCatalogue = {
       ],
       "confirmationClass": "ordinary"
     },
-    "agents.agents.{key}.wrap_user_function": {
-      "id": "agents.agents.{key}.wrap_user_function",
-      "store": "agents",
-      "owner": "machine",
-      "area": "agents",
-      "group": "agents",
-      "order": 28,
-      "path": "/agents/{key}/wrap_user_function",
-      "labelKey": "settings.catalogue.agents.agents.{key}.wrap_user_function.label",
-      "helpKey": "settings.catalogue.agents.agents.{key}.wrap_user_function.help",
-      "label": "wrap user function",
-      "schema": {
-        "description": "zsh only. What to do when the user's shell already defines its own\n`claude`/`codex`/`goose` function, which otherwise silently skips\nTUIC's launch-flag injection for that agent (see `shell_integration.rs`'s\nmodule doc comment). `None` = ask when detected; `Some(true)` = wrap\nthe user's function and add TUIC's launch flag — ONLY for the function\nwhose fingerprint is `wrap_user_function_hash`; `Some(false)` = leave\nthe user's function alone (for that fingerprint, or for any function\nwhen no fingerprint is recorded).",
-        "type": [
-          "boolean",
-          "null"
-        ]
-      },
-      "nullable": true,
-      "default": null,
-      "availability": {
-        "status": "available"
-      },
-      "choices": null,
-      "sensitivity": "public",
-      "apply": "next_session",
-      "effect": "Decides whether new zsh sessions wrap the user's own same-named agent function with TUIC's launch flags.",
-      "operations": [
-        "get",
-        "set",
-        "reset"
-      ],
-      "confirmationClass": "execution_authority"
-    },
-    "agents.agents.{key}.wrap_user_function_hash": {
-      "id": "agents.agents.{key}.wrap_user_function_hash",
-      "store": "agents",
-      "owner": "machine",
-      "area": "agents",
-      "group": "agents",
-      "order": 29,
-      "path": "/agents/{key}/wrap_user_function_hash",
-      "labelKey": "settings.catalogue.agents.agents.{key}.wrap_user_function_hash.label",
-      "helpKey": "settings.catalogue.agents.agents.{key}.wrap_user_function_hash.help",
-      "label": "wrap user function hash",
-      "schema": {
-        "description": "Fingerprint (`cksum` CRC-length of the function body, computed by the\nzsh integration) of the user function `wrap_user_function` was decided\nfor. Recorded only from the consent prompt; a different or missing\nfingerprint means a `Some(true)` is NOT applied (the user is asked).",
-        "type": [
-          "string",
-          "null"
-        ]
-      },
-      "nullable": true,
-      "default": null,
-      "availability": {
-        "status": "available"
-      },
-      "choices": null,
-      "sensitivity": "public",
-      "apply": "next_session",
-      "effect": "Fingerprint of the user function the wrap decision applies to; new zsh sessions wrap only a matching function.",
-      "operations": [
-        "get",
-        "set",
-        "reset"
-      ],
-      "confirmationClass": "execution_authority"
-    },
     "agents.headless_agent": {
       "id": "agents.headless_agent",
       "store": "agents",
       "owner": "machine",
       "area": "agents",
       "group": "headless_agent",
-      "order": 30,
+      "order": 28,
       "path": "/headless_agent",
       "labelKey": "settings.catalogue.agents.headless_agent.label",
       "helpKey": "settings.catalogue.agents.headless_agent.help",
@@ -1071,7 +1003,7 @@ export const settingsCatalogue = {
       "owner": "machine",
       "area": "agents",
       "group": "launch_instructions",
-      "order": 32,
+      "order": 30,
       "path": "/launch_instructions",
       "labelKey": "settings.catalogue.agents.launch_instructions.label",
       "helpKey": "settings.catalogue.agents.launch_instructions.help",
@@ -1105,7 +1037,7 @@ export const settingsCatalogue = {
       "owner": "machine",
       "area": "agents",
       "group": "launch_instructions_disabled",
-      "order": 34,
+      "order": 32,
       "path": "/launch_instructions_disabled",
       "labelKey": "settings.catalogue.agents.launch_instructions_disabled.label",
       "helpKey": "settings.catalogue.agents.launch_instructions_disabled.help",
@@ -1137,7 +1069,7 @@ export const settingsCatalogue = {
       "owner": "machine",
       "area": "agents",
       "group": "launch_modules",
-      "order": 33,
+      "order": 31,
       "path": "/launch_modules/{key}",
       "labelKey": "settings.catalogue.agents.launch_modules.{key}.label",
       "helpKey": "settings.catalogue.agents.launch_modules.{key}.help",
@@ -1165,7 +1097,7 @@ export const settingsCatalogue = {
       "owner": "machine",
       "area": "agents",
       "group": "workflow_profile",
-      "order": 31,
+      "order": 29,
       "path": "/workflow_profile",
       "labelKey": "settings.catalogue.agents.workflow_profile.label",
       "helpKey": "settings.catalogue.agents.workflow_profile.help",
@@ -1192,45 +1124,6 @@ export const settingsCatalogue = {
         "reset"
       ],
       "confirmationClass": "ordinary"
-    },
-    "app.additional_readable_dirs": {
-      "id": "app.additional_readable_dirs",
-      "store": "app",
-      "owner": "machine",
-      "area": "app",
-      "group": "additional_readable_dirs",
-      "order": 133,
-      "path": "/additional_readable_dirs",
-      "labelKey": "settings.catalogue.app.additional_readable_dirs.label",
-      "helpKey": "settings.catalogue.app.additional_readable_dirs.help",
-      "label": "additional readable dirs",
-      "schema": {
-        "description": "Extra absolute directories the HTTP READ path may serve, on top of registered\nrepository roots. Global (not per-repo) — a plans/notes dir isn't owned by one repo.\nStored as typed (`~/.claude/plans`); expanded at comparison time in\n`mcp_http::fs_routes`, never baked into an absolute string here.\nREAD ONLY — write/copy/move/transfer routes stay confined to registered repo roots.",
-        "type": "array",
-        "items": {
-          "type": "string"
-        },
-        "default": [
-          "~/.claude/plans"
-        ]
-      },
-      "nullable": false,
-      "default": [
-        "~/.claude/plans"
-      ],
-      "availability": {
-        "status": "available"
-      },
-      "choices": null,
-      "sensitivity": "private",
-      "apply": "live",
-      "effect": "Replaces the extra directories web and remote clients may read.",
-      "operations": [
-        "get",
-        "set",
-        "reset"
-      ],
-      "confirmationClass": "network_exposure"
     },
     "app.ai_chat_launches.{key}.executable": {
       "id": "app.ai_chat_launches.{key}.executable",
@@ -2224,7 +2117,7 @@ export const settingsCatalogue = {
       "owner": "machine",
       "area": "app",
       "group": "custom_pty_env",
-      "order": 137,
+      "order": 136,
       "path": "/custom_pty_env",
       "labelKey": "settings.catalogue.app.custom_pty_env.label",
       "helpKey": "settings.catalogue.app.custom_pty_env.help",
@@ -2339,7 +2232,7 @@ export const settingsCatalogue = {
       "owner": "machine",
       "area": "app",
       "group": "diff_ignore_case",
-      "order": 141,
+      "order": 140,
       "path": "/diff_ignore_case",
       "labelKey": "settings.catalogue.app.diff_ignore_case.label",
       "helpKey": "settings.catalogue.app.diff_ignore_case.help",
@@ -2371,7 +2264,7 @@ export const settingsCatalogue = {
       "owner": "machine",
       "area": "app",
       "group": "diff_ignore_leading_whitespace",
-      "order": 138,
+      "order": 137,
       "path": "/diff_ignore_leading_whitespace",
       "labelKey": "settings.catalogue.app.diff_ignore_leading_whitespace.label",
       "helpKey": "settings.catalogue.app.diff_ignore_leading_whitespace.help",
@@ -2403,7 +2296,7 @@ export const settingsCatalogue = {
       "owner": "machine",
       "area": "app",
       "group": "diff_ignore_trailing_whitespace",
-      "order": 139,
+      "order": 138,
       "path": "/diff_ignore_trailing_whitespace",
       "labelKey": "settings.catalogue.app.diff_ignore_trailing_whitespace.label",
       "helpKey": "settings.catalogue.app.diff_ignore_trailing_whitespace.help",
@@ -2435,7 +2328,7 @@ export const settingsCatalogue = {
       "owner": "machine",
       "area": "app",
       "group": "diff_ignore_whitespace_amount",
-      "order": 140,
+      "order": 139,
       "path": "/diff_ignore_whitespace_amount",
       "labelKey": "settings.catalogue.app.diff_ignore_whitespace_amount.label",
       "helpKey": "settings.catalogue.app.diff_ignore_whitespace_amount.help",
@@ -2855,7 +2748,7 @@ export const settingsCatalogue = {
       "owner": "machine",
       "area": "app",
       "group": "github_pr_event_streams",
-      "order": 136,
+      "order": 135,
       "path": "/github_pr_event_streams",
       "labelKey": "settings.catalogue.app.github_pr_event_streams.label",
       "helpKey": "settings.catalogue.app.github_pr_event_streams.help",
@@ -2887,7 +2780,7 @@ export const settingsCatalogue = {
       "owner": "machine",
       "area": "app",
       "group": "github_use_gh_cli",
-      "order": 135,
+      "order": 134,
       "path": "/github_use_gh_cli",
       "labelKey": "settings.catalogue.app.github_use_gh_cli.label",
       "helpKey": "settings.catalogue.app.github_use_gh_cli.help",
@@ -3135,7 +3028,7 @@ export const settingsCatalogue = {
       "owner": "machine",
       "area": "app",
       "group": "inline_blame_enabled",
-      "order": 134,
+      "order": 133,
       "path": "/inline_blame_enabled",
       "labelKey": "settings.catalogue.app.inline_blame_enabled.label",
       "helpKey": "settings.catalogue.app.inline_blame_enabled.help",
@@ -5030,7 +4923,7 @@ export const settingsCatalogue = {
       "owner": "machine",
       "area": "app",
       "group": "session_diff_auto_open",
-      "order": 142,
+      "order": 141,
       "path": "/session_diff_auto_open",
       "labelKey": "settings.catalogue.app.session_diff_auto_open.label",
       "helpKey": "settings.catalogue.app.session_diff_auto_open.help",
@@ -5074,7 +4967,7 @@ export const settingsCatalogue = {
       "owner": "machine",
       "area": "app",
       "group": "session_diff_truncate_lines",
-      "order": 143,
+      "order": 142,
       "path": "/session_diff_truncate_lines",
       "labelKey": "settings.catalogue.app.session_diff_truncate_lines.label",
       "helpKey": "settings.catalogue.app.session_diff_truncate_lines.help",
@@ -5434,7 +5327,7 @@ export const settingsCatalogue = {
                 "type": "object",
                 "properties": {
                   "kind": {
-                    "description": "\"copy\" | \"open_url\" | \"open_file\" | \"send_text\" | \"run_command\" |\n\"run_command_new_terminal\" | \"ask_ai\"",
+                    "description": "\"copy\" | \"open_url\" | \"open_file\" | \"send_text\" | \"run_background\" | \"ask_ai\", plus two\nolder spellings kept so saved rules keep working: `run_command` (now just `send_text` with\n`send_return: \"when_safe\"`) and `run_command_new_terminal` (now `run_background` with\n`run_in: \"new_terminal\"`, which also quotes the matched text). `run_background` is labelled\n\"Run Command\" and, per `run_in`, runs in the background or in a new terminal.",
                     "type": "string"
                   },
                   "title": {
@@ -5448,6 +5341,20 @@ export const settingsCatalogue = {
                     "description": "At most one action per rule may set this — it's what Option/Alt+double-click runs.",
                     "type": "boolean",
                     "default": false
+                  },
+                  "send_return": {
+                    "description": "`send_text` only: whether to press Enter after typing. `\"never\"` (the default, omitted\nwhen unset) or `\"when_safe\"` (always with an agent in the foreground, in a plain shell only\nif the text is made of letters, digits, spaces and `_ . / : @ % + = , ~ -`). Opaque to Rust.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "run_in": {
+                    "description": "`run_background` (\"Run Command\") only: where to run it. `\"background\"` (the default,\nomitted when unset) or `\"new_terminal\"`. Opaque to Rust.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
                   }
                 },
                 "required": [
@@ -5456,6 +5363,13 @@ export const settingsCatalogue = {
                 ]
               },
               "default": []
+            },
+            "built_in_hash": {
+              "description": "Only on a rule that started life as a shipped built-in: hash of the shipped\ndefinition this saved copy was last reconciled against. The frontend compares it\nwith a hash of the rule's current content to tell an edited built-in from an\nuntouched one when a release changes the shipped rule. Opaque to Rust.",
+              "type": [
+                "string",
+                "null"
+              ]
             }
           },
           "required": [
