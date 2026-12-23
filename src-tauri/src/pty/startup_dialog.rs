@@ -85,7 +85,8 @@ pub(super) fn recover_after_identity(state: &crate::state::AppState, sid: &str, 
         .get(sid)
         .and_then(|managed| dialog.managed_policy(Some(agent), managed.answer_trust));
     // The map guard is released above: the answer takes the entry mutably.
-    if managed_policy.is_some()
+    if (managed_policy.is_some()
+        || super::managed_attachment_dialog(state, sid, Some(agent), &dialog))
         && super::managed_first_run_dialog(state, sid, Some(agent), &rows, Some(&dialog)).is_none()
     {
         return;

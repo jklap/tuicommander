@@ -78,6 +78,22 @@ pub(crate) fn prepare(data_dir: &Path, kind: &str, id: &str) -> Result<PathBuf, 
     Ok(path)
 }
 
+/// Every spelling of one session's directory a harness may print: the lexical
+/// join and the canonical one. Reads no directory and creates nothing.
+pub(crate) fn session_directory_candidates(data_dir: &Path, kind: &str, id: &str) -> Vec<PathBuf> {
+    let Ok(name) = leaf(kind, id) else {
+        return Vec::new();
+    };
+    let mut candidates = vec![data_dir.join("attachments").join(&name)];
+    if let Ok(canonical) = std::fs::canonicalize(data_dir) {
+        let canonical = canonical.join("attachments").join(&name);
+        if !candidates.contains(&canonical) {
+            candidates.push(canonical);
+        }
+    }
+    candidates
+}
+
 pub(crate) fn remove(data_dir: &Path, kind: &str, id: &str) {
     let Ok(name) = leaf(kind, id) else { return };
     let Ok(root) = root(data_dir, false) else {

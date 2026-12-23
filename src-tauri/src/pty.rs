@@ -1749,14 +1749,27 @@ fn managed_first_run_dialog(
     dialog: Option<&startup_dialog::Readout>,
 ) -> Option<String> {
     let mut managed = state.managed_first_run.get_mut(session_id)?;
-    let dialog = dialog.filter(|dialog| dialog.managed_footer)?;
+    let registered_at = managed.registered_at;
+    let dialog = dialog?;
     let text = dialog.text.clone();
+    // Only this session's own attachment directory, which TUIC created and
+    // granted with `--add-dir`; any other directory's question stays a wait.
+    let attachment =
+        managed.answer_trust && names_own_attachment_dir(state, session_id, agent_type, dialog);
+    if !attachment && !dialog.managed_footer {
+        return None;
+    }
     let policy = dialog.managed_policy(agent_type, managed.answer_trust);
     let trust = policy == Some(startup_dialog::ManagedAnswer::Trust);
     let imports = policy == Some(startup_dialog::ManagedAnswer::Imports);
     let (answered, keys): (&mut bool, &[&[u8]]) = if trust {
         (
             &mut managed.trust_answered,
+            &[b"\x1b[B".as_slice(), b"\r".as_slice()],
+        )
+    } else if attachment {
+        (
+            &mut managed.attachment_answered,
             &[b"\x1b[B".as_slice(), b"\r".as_slice()],
         )
     } else if imports {
@@ -1767,9 +1780,17 @@ fn managed_first_run_dialog(
     if *answered {
         return None;
     }
+    // First-run dialogs exist only at startup. Later, a dialog-shaped screen is
+    // not one (any process in the child can draw one), so it is reported, not
+    // answered.
+    if !first_run_window_open(state, session_id, registered_at) {
+        return Some(text);
+    }
     // A changed selection is no longer the default this policy confirms.
     let default_selected = if trust {
         managed_claude_trust_dialog(screen)
+    } else if attachment {
+        managed_claude_add_dir_dialog(screen)
     } else {
         managed_claude_imports_dialog(screen)
     };
@@ -1782,6 +1803,87 @@ fn managed_first_run_dialog(
         tracing::warn!(source = "terminal", session_id, %error, "Could not answer a managed first-run dialog");
     }
     None
+}
+
+/// Whether a managed child may still be answered: no turn has been submitted
+/// yet and it is within `STARTUP_GRACE_MAX` of its policy being registered. A
+/// missing session state fails closed.
+fn first_run_window_open(
+    state: &AppState,
+    session_id: &str,
+    registered_at: Option<std::time::Instant>,
+) -> bool {
+    let no_turn_yet = state
+        .session_maps
+        .session_states
+        .get(session_id)
+        .is_some_and(|session| session.turn_epoch == 0);
+    no_turn_yet && registered_at.is_none_or(|at| at.elapsed() < lifecycle::STARTUP_GRACE_MAX)
+}
+
+/// Whether this is Claude's added-directory question for this session's own
+/// attachment directory.
+fn names_own_attachment_dir(
+    state: &AppState,
+    session_id: &str,
+    agent_type: Option<&str>,
+    dialog: &startup_dialog::Readout,
+) -> bool {
+    agent_type == Some("claude")
+        && dialog.kind == Some("additional_directory_trust")
+        && dialog_names_session_attachment_dir(state, session_id, &dialog.text)
+}
+
+/// [`names_own_attachment_dir`] for a managed session whose policy answers it.
+fn managed_attachment_dialog(
+    state: &AppState,
+    session_id: &str,
+    agent_type: Option<&str>,
+    dialog: &startup_dialog::Readout,
+) -> bool {
+    state
+        .managed_first_run
+        .get(session_id)
+        .is_some_and(|managed| managed.answer_trust)
+        && names_own_attachment_dir(state, session_id, agent_type, dialog)
+}
+
+/// Whether the dialog's "Adding a new directory:" line names exactly this
+/// session's own attachment directory. Compared with every whitespace run
+/// removed, because the path wraps at the terminal width and may itself contain
+/// spaces ("Application Support"); the boundary words on both sides keep it an
+/// exact match, never a prefix of a longer path.
+fn dialog_names_session_attachment_dir(state: &AppState, session_id: &str, dialog: &str) -> bool {
+    let squeezed: String = dialog.split_whitespace().collect();
+    crate::attachments::session_directory_candidates(&state.data_dir, "pty", session_id)
+        .iter()
+        .any(|path| {
+            let path: String = path.to_string_lossy().split_whitespace().collect();
+            squeezed.contains(&format!("Addinganewdirectory:{path}Thissession"))
+        })
+}
+
+/// The "Adding a new directory" picker with its default `No, exit` still
+/// selected above `Yes, add it` (recorded in `claude-add-dir-trust.tcap`).
+fn managed_claude_add_dir_dialog(screen: &[String]) -> bool {
+    // The question wraps at narrow widths, so compare whitespace-normalized.
+    let text = screen
+        .join(" ")
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ");
+    if !text.contains("Adding a new directory:")
+        || !text.contains("Is this a directory you created or one you trust?")
+    {
+        return false;
+    }
+    let yes = screen
+        .iter()
+        .position(|row| row.trim_start().starts_with("Yes, add it"));
+    let selected_no = screen
+        .iter()
+        .position(|row| selected_choice(row).is_some_and(|choice| choice.starts_with("No, exit")));
+    matches!((yes, selected_no), (Some(yes), Some(no)) if no < yes)
 }
 
 /// Only the first, default-No workspace trust picker of a managed Claude child.
@@ -2970,7 +3072,10 @@ impl ChunkProcessor {
             first_run.as_ref(),
         );
         let unanswered_first_run_dialog = first_run.as_ref().filter(|dialog| {
-            if state.managed_first_run.contains_key(session_id) && dialog.managed_footer {
+            if state.managed_first_run.contains_key(session_id)
+                && (dialog.managed_footer
+                    || managed_attachment_dialog(state, session_id, agent_type.as_deref(), dialog))
+            {
                 managed_dialog.is_some()
             } else {
                 dialog.startup(agent_type.as_deref()).is_some()

@@ -1363,6 +1363,7 @@ pub(crate) fn spawn_with_identity(
         session_id.clone(),
         crate::state::ManagedFirstRun {
             answer_trust: skip_trust_dialog && effective_agent_type.as_deref() == Some("claude"),
+            registered_at: Some(std::time::Instant::now()),
             ..Default::default()
         },
     );
