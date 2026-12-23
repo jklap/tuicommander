@@ -258,6 +258,7 @@ pub(crate) async fn execute_shell_script(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use tuic_ipc::paths::CanonicalPath as _;
 
     // Catches: selecting POSIX flags on Windows or permitting cmd AutoRun hooks.
     #[test]
@@ -522,19 +523,19 @@ mod tests {
             vec!["config", "user.email", "test@test.com"],
             vec!["config", "user.name", "Test"],
         ] {
-            std::process::Command::new("git")
+            tuic_ipc::process::background_command("git")
                 .args(&args)
                 .current_dir(dir.path())
                 .output()
                 .expect("git command");
         }
         std::fs::write(dir.path().join("README.md"), "x").unwrap();
-        std::process::Command::new("git")
+        tuic_ipc::process::background_command("git")
             .args(["add", "."])
             .current_dir(dir.path())
             .output()
             .unwrap();
-        std::process::Command::new("git")
+        tuic_ipc::process::background_command("git")
             .args(["commit", "-m", "init"])
             .current_dir(dir.path())
             .output()
@@ -551,7 +552,10 @@ mod tests {
         assert_eq!(parts[0], "main");
         assert_eq!(
             parts[1],
-            dir.path().canonicalize().unwrap().to_string_lossy()
+            dir.path()
+                .canonicalize_verbatim()
+                .unwrap()
+                .to_string_lossy()
         );
     }
 

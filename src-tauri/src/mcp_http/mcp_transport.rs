@@ -2274,7 +2274,7 @@ mod session_placement_tests {
             .unwrap();
         // The row carries the canonical path; a symlinked $TMPDIR (macOS /var)
         // spells the fixture path differently.
-        let canonical_worktree = std::fs::canonicalize(&worktree).unwrap();
+        let canonical_worktree = tuic_ipc::paths::canonicalize_verbatim(&worktree).unwrap();
         assert_eq!(
             row.worktree_path.as_deref().map(std::path::Path::new),
             Some(canonical_worktree.as_path())

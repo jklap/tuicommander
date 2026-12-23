@@ -10778,7 +10778,7 @@ impl SleepGroup {
     fn new() -> Self {
         use std::os::unix::process::CommandExt;
         Self {
-            child: std::process::Command::new("/bin/sleep")
+            child: tuic_ipc::process::background_command("/bin/sleep")
                 .arg("300")
                 // Never inherit the test runner's pipes: a child outliving the test would hold them.
                 .stdin(std::process::Stdio::null())
@@ -10835,7 +10835,7 @@ impl Drop for SleepGroup {
 /// A process-group id nothing is using: a child that has already been reaped.
 #[cfg(unix)]
 fn dead_group_id() -> i32 {
-    let mut child = std::process::Command::new("/usr/bin/true")
+    let mut child = tuic_ipc::process::background_command("/usr/bin/true")
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::null())
@@ -11816,7 +11816,6 @@ fn askuserquestion_wizard_screen(answered: usize) -> Vec<String> {
 // --- is_cc_tool_call_header tests ---
 
 // ── cleanup_session ─────────────────────────────────────────────
-
 
 // ── ChunkProcessor::check_pending_planfiles ─────────────────────
 

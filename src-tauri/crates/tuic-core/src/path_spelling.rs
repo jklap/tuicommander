@@ -90,7 +90,7 @@ pub fn resolved_spelling(path: &str) -> Option<String> {
     let mut missing: Vec<&std::ffi::OsStr> = Vec::new();
     let mut ancestor = path;
     let canonical = loop {
-        match std::fs::canonicalize(ancestor) {
+        match tuic_ipc::paths::canonicalize_verbatim(ancestor) {
             Ok(canonical) => break canonical,
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
             Err(_) => return None,
@@ -232,7 +232,7 @@ mod tests {
         }
         let _restore = Restore(locked.clone());
         std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o000)).unwrap();
-        if std::fs::canonicalize(locked.join("inner")).is_ok() {
+        if tuic_ipc::paths::canonicalize_verbatim(locked.join("inner")).is_ok() {
             eprintln!("UNCHECKED: mode 000 does not stop this process (root?)");
             return;
         }

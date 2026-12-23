@@ -26,6 +26,7 @@
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
+use tuic_ipc::paths::CanonicalPath as _;
 
 use dashmap::DashMap;
 use serde::Serialize;
@@ -1133,7 +1134,7 @@ fn expected_unix_socket(
     temp_dir: &std::path::Path,
     default_config_dir: &std::path::Path,
 ) -> bool {
-    let canonical = |p: &std::path::Path| p.canonicalize().ok();
+    let canonical = |p: &std::path::Path| p.canonicalize_verbatim().ok();
     let (Some(parent), Some(name)) = (
         claimed.parent().and_then(canonical),
         claimed.file_name().and_then(|n| n.to_str()),

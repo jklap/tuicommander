@@ -10305,7 +10305,7 @@ mod tests {
 
         let repo = TempDir::new().unwrap();
         let run = |args: &[&str]| {
-            let out = std::process::Command::new("git")
+            let out = tuic_ipc::process::background_command("git")
                 .args(args)
                 .current_dir(repo.path())
                 .output()

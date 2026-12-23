@@ -233,17 +233,16 @@ pub(crate) async fn run_in_shell(
 ) -> Result<BackgroundCommandOutcome, String> {
     use std::os::unix::process::CommandExt;
     use std::process::Stdio;
-    use tokio::process::Command;
 
     let mut cmd = match shell_plan(shell) {
         ShellPlan::Login => {
-            let mut cmd = Command::new(shell);
+            let mut cmd = tuic_ipc::process::background_tokio_command(shell);
             cmd.args(["-l", "-i", "-c", LOGIN_WRAPPER])
                 .env(RUN_COMMAND_VAR, command);
             cmd
         }
         ShellPlan::Direct => {
-            let mut cmd = Command::new("/bin/sh");
+            let mut cmd = tuic_ipc::process::background_tokio_command("/bin/sh");
             cmd.arg("-c").arg(command);
             cmd
         }
@@ -595,7 +594,7 @@ mod tests {
         async fn it_runs_in_the_given_directory() {
             let dir = scratch();
             // macOS reaches the temp dir through a symlink; compare the real locations.
-            let real = std::fs::canonicalize(dir.path()).unwrap();
+            let real = tuic_ipc::paths::canonicalize_verbatim(dir.path()).unwrap();
             let command = format!("[ \"$(pwd -P)\" = '{}' ]", real.to_str().unwrap());
             assert_eq!(
                 run_with(&command, dir.path(), &HashMap::new()).await,

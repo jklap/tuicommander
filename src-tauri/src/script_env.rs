@@ -40,6 +40,7 @@
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use tuic_ipc::paths::CanonicalPath as _;
 
 /// Which script surface a [`ScriptContext`] was derived for. Exposed to the
 /// script itself as `TUIC_SCRIPT_KIND` so one script body can serve more than
@@ -103,7 +104,7 @@ impl ScriptContext {
         };
 
         let worktree_path = repo_root
-            .canonicalize()
+            .canonicalize_verbatim()
             .unwrap_or_else(|_| repo_root.clone());
         let main_repo_path = crate::git::canonical_repo_root(&repo_root);
         let main_repo_str = main_repo_path.to_string_lossy().to_string();
@@ -257,7 +258,7 @@ mod tests {
     fn setup_test_repo() -> TempDir {
         let dir = TempDir::new().expect("temp dir");
         let run = |args: &[&str]| {
-            let out = std::process::Command::new("git")
+            let out = tuic_ipc::process::background_command("git")
                 .args(args)
                 .current_dir(dir.path())
                 .output()
@@ -304,7 +305,7 @@ mod tests {
         let ctx = ScriptContext::derive(ScriptKind::Setup, repo.path());
         let map = ctx.as_map();
 
-        let canonical = repo.path().canonicalize().unwrap();
+        let canonical = repo.path().canonicalize_verbatim().unwrap();
         assert_eq!(
             map.get("TUIC_MAIN_REPO_PATH").map(PathBuf::from),
             Some(canonical.clone())
@@ -335,7 +336,7 @@ mod tests {
         let ctx = ScriptContext::derive(ScriptKind::Setup, &sub);
         let map = ctx.as_map();
 
-        let canonical_root = repo.path().canonicalize().unwrap();
+        let canonical_root = repo.path().canonicalize_verbatim().unwrap();
         assert_eq!(
             map.get("TUIC_WORKTREE_PATH").map(PathBuf::from),
             Some(canonical_root.clone()),
@@ -364,7 +365,7 @@ mod tests {
         let ctx = ScriptContext::derive(ScriptKind::Setup, &wt.path);
         let map = ctx.as_map();
 
-        let main_canonical = repo.path().canonicalize().unwrap();
+        let main_canonical = repo.path().canonicalize_verbatim().unwrap();
         assert_eq!(
             map.get("TUIC_MAIN_REPO_PATH").map(PathBuf::from),
             Some(main_canonical),
@@ -372,7 +373,7 @@ mod tests {
         );
         assert_eq!(
             map.get("TUIC_WORKTREE_PATH").map(PathBuf::from),
-            Some(wt.path.canonicalize().unwrap())
+            Some(wt.path.canonicalize_verbatim().unwrap())
         );
         assert_eq!(
             map.get("TUIC_WORKTREE_NAME").map(String::as_str),
@@ -415,12 +416,12 @@ mod tests {
 
         assert_eq!(
             map.get("TUIC_WORKTREE_PATH").map(PathBuf::from),
-            Some(wt.path.canonicalize().unwrap()),
+            Some(wt.path.canonicalize_verbatim().unwrap()),
             "must be the worktree root, not the subdirectory cwd"
         );
         assert_eq!(
             map.get("TUIC_MAIN_REPO_PATH").map(PathBuf::from),
-            Some(repo.path().canonicalize().unwrap())
+            Some(repo.path().canonicalize_verbatim().unwrap())
         );
         assert_eq!(
             map.get("TUIC_IS_WORKTREE").map(String::as_str),
@@ -450,20 +451,20 @@ mod tests {
 
         assert_eq!(
             map.get("TUIC_WORKTREES_DIR").map(PathBuf::from),
-            Some(worktrees_dir.canonicalize().unwrap())
+            Some(worktrees_dir.canonicalize_verbatim().unwrap())
         );
     }
 
     #[test]
     fn derive_omits_branch_on_detached_head() {
         let repo = setup_test_repo();
-        let sha = std::process::Command::new("git")
+        let sha = tuic_ipc::process::background_command("git")
             .args(["rev-parse", "HEAD"])
             .current_dir(repo.path())
             .output()
             .expect("rev-parse");
         let sha = String::from_utf8_lossy(&sha.stdout).trim().to_string();
-        let out = std::process::Command::new("git")
+        let out = tuic_ipc::process::background_command("git")
             .args(["checkout", &sha])
             .current_dir(repo.path())
             .output()

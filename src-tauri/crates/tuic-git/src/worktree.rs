@@ -8052,7 +8052,11 @@ mod tests {
         assert_eq!(
             get_worktree_paths_raw(&repo.path().to_string_lossy()).unwrap()["first"].path,
             tuic_core::path_spelling::portable_spelling(
-                &first.path.canonicalize().unwrap().to_string_lossy()
+                &first
+                    .path
+                    .canonicalize_verbatim()
+                    .unwrap()
+                    .to_string_lossy()
             )
         );
         assert!(!directory.path().join("second").exists());
@@ -8125,7 +8129,7 @@ mod tests {
         assert_eq!(
             get_worktree_paths_raw(&repo.to_string_lossy()).unwrap()["marker-directory"].path,
             tuic_core::path_spelling::portable_spelling(
-                &path.canonicalize().unwrap().to_string_lossy()
+                &path.canonicalize_verbatim().unwrap().to_string_lossy()
             )
         );
     }
@@ -8297,7 +8301,11 @@ mod tests {
         assert_eq!(
             get_worktree_paths_raw(&repo.path().to_string_lossy()).unwrap()["first"].path,
             tuic_core::path_spelling::portable_spelling(
-                &first.path.canonicalize().unwrap().to_string_lossy()
+                &first
+                    .path
+                    .canonicalize_verbatim()
+                    .unwrap()
+                    .to_string_lossy()
             )
         );
         assert_eq!(
@@ -8649,8 +8657,10 @@ mod tests {
         // git lists the checkout resolved; a symlinked $TMPDIR (macOS /var)
         // spells the fixture differently, so compare locations.
         assert_eq!(
-            Path::new(&paths["second"].path).canonicalize().unwrap(),
-            second.path.canonicalize().unwrap()
+            Path::new(&paths["second"].path)
+                .canonicalize_verbatim()
+                .unwrap(),
+            second.path.canonicalize_verbatim().unwrap()
         );
         assert_eq!(
             rev_at(&second.path, "HEAD").unwrap(),
@@ -18146,10 +18156,10 @@ branch refs/heads/feat
         let path = add_worktree(&repo, "orphan-via-symlink");
         git_cmd(&path).args(["checkout", "--detach"]).run().unwrap();
         let alias = temp.path().join("alias");
-        std::os::unix::fs::symlink(temp.path().canonicalize().unwrap(), &alias).unwrap();
+        std::os::unix::fs::symlink(temp.path().canonicalize_verbatim().unwrap(), &alias).unwrap();
         let aliased_repo = alias.join("repo");
         let aliased_path = alias.join("orphan-via-symlink");
-        assert_ne!(aliased_path, path.canonicalize().unwrap());
+        assert_ne!(aliased_path, path.canonicalize_verbatim().unwrap());
 
         validate_worktree_path(
             &aliased_repo.to_string_lossy(),
@@ -18195,7 +18205,8 @@ branch refs/heads/feat
 
         validate_worktree_path(&repo.to_string_lossy(), &path.to_string_lossy()).unwrap();
         let parent_alias = temp.path().join("parent-alias");
-        std::os::unix::fs::symlink(temp.path().canonicalize().unwrap(), &parent_alias).unwrap();
+        std::os::unix::fs::symlink(temp.path().canonicalize_verbatim().unwrap(), &parent_alias)
+            .unwrap();
         validate_worktree_path(
             &repo.to_string_lossy(),
             &parent_alias.join("orphan-leaf-link").to_string_lossy(),
@@ -18210,7 +18221,7 @@ branch refs/heads/feat
     fn same_path_resolves_symlinks_and_vanished_tails_without_aliasing() {
         use tuic_core::path_spelling::{resolved_spelling, same_path};
         let temp = TempDir::new().unwrap();
-        let real = temp.path().canonicalize().unwrap().join("real");
+        let real = temp.path().canonicalize_verbatim().unwrap().join("real");
         fs::create_dir_all(real.join("child")).unwrap();
         let alias = temp.path().join("alias");
         std::os::unix::fs::symlink(&real, &alias).unwrap();
@@ -18404,7 +18415,7 @@ branch refs/heads/feat
         // `git worktree list --porcelain` reports canonicalized (symlink-resolved) paths —
         // e.g. macOS /var -> /private/var — so compare against the same form.
         let canon = |p: &Path| {
-            p.canonicalize()
+            p.canonicalize_verbatim()
                 .unwrap_or_else(|_| p.to_path_buf())
                 .to_string_lossy()
                 .to_string()
@@ -18449,7 +18460,7 @@ branch refs/heads/feat
             let in_progress = list_in_progress_worktrees(&repo.to_string_lossy())
                 .expect("list_in_progress_worktrees");
             let wt_real = wt
-                .canonicalize()
+                .canonicalize_verbatim()
                 .unwrap_or(wt)
                 .to_string_lossy()
                 .to_string();
@@ -18484,7 +18495,7 @@ branch refs/heads/feat
             .expect("list_in_progress_worktrees");
 
         let main_real = repo
-            .canonicalize()
+            .canonicalize_verbatim()
             .unwrap_or_else(|_| repo.clone())
             .to_string_lossy()
             .to_string();
@@ -18557,7 +18568,11 @@ branch refs/heads/feat
             .unwrap();
         // Spelled as git reports it, so the lookup reaches the temporary-root
         // refusal (the test temp root may sit under macOS `/var` -> `/private/var`).
-        let path = scratch.path().canonicalize().unwrap().join("review");
+        let path = scratch
+            .path()
+            .canonicalize_verbatim()
+            .unwrap()
+            .join("review");
         git_cmd(&repo)
             .args([
                 "worktree",
@@ -19619,7 +19634,7 @@ branch refs/heads/feat
     #[test]
     fn a_pr_head_missing_locally_is_fetched_only_from_the_named_remote() {
         let git = |dir: &Path, args: &[&str]| {
-            let out = std::process::Command::new("git")
+            let out = tuic_ipc::process::background_command("git")
                 .args(args)
                 .current_dir(dir)
                 .output()

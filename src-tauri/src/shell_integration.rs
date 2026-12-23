@@ -2800,7 +2800,7 @@ printf 'SESSION=%s\nATTACHMENTS=%s\nINSTRUCTIONS=%s\nISOLATED=%s\nHOSTED=%s\n' "
     #[test]
     fn every_shell_script_is_syntactically_valid() {
         use std::io::Write;
-        use std::process::{Command, Stdio};
+        use std::process::Stdio;
 
         for (shell, script) in [
             ("bash", BASH_INTEGRATION),
@@ -2810,7 +2810,7 @@ printf 'SESSION=%s\nATTACHMENTS=%s\nINSTRUCTIONS=%s\nISOLATED=%s\nHOSTED=%s\n' "
             // fish uses `fish --no-execute` (its own syntax-check flag, not -n);
             // handled in its own block below since it isn't a `-n`-style shell.
         ] {
-            let Ok(mut child) = Command::new(shell)
+            let Ok(mut child) = tuic_ipc::process::background_command(shell)
                 .arg("-n")
                 .stdin(Stdio::piped())
                 .stdout(Stdio::null())
@@ -2838,7 +2838,7 @@ printf 'SESSION=%s\nATTACHMENTS=%s\nINSTRUCTIONS=%s\nISOLATED=%s\nHOSTED=%s\n' "
         // developer machine that happens to have fish. Still gracefully skipped
         // (not a failure) anywhere else fish isn't present — the string-content
         // assertions above (`fish_emits_all_four_markers`) still cover that case.
-        if let Ok(mut child) = Command::new("fish")
+        if let Ok(mut child) = tuic_ipc::process::background_command("fish")
             .arg("--no-execute")
             .stdin(Stdio::piped())
             .stdout(Stdio::null())
@@ -2868,7 +2868,7 @@ printf 'SESSION=%s\nATTACHMENTS=%s\nINSTRUCTIONS=%s\nISOLATED=%s\nHOSTED=%s\n' "
     #[test]
     fn bash_precmd_preexec_cycle_emits_the_real_byte_sequence() {
         use std::io::Write;
-        use std::process::{Command, Stdio};
+        use std::process::Stdio;
 
         let script = format!(
             "{BASH_INTEGRATION}\n\
@@ -2877,7 +2877,7 @@ printf 'SESSION=%s\nATTACHMENTS=%s\nINSTRUCTIONS=%s\nISOLATED=%s\nHOSTED=%s\n' "
              ( exit 7 )\n\
              __tuic_precmd\n"
         );
-        let mut child = Command::new("bash")
+        let mut child = tuic_ipc::process::background_command("bash")
             .arg("--noprofile")
             .arg("--norc")
             .stdin(Stdio::piped())
@@ -3257,7 +3257,7 @@ printf 'SESSION=%s\nATTACHMENTS=%s\nINSTRUCTIONS=%s\nISOLATED=%s\nHOSTED=%s\n' "
         let zdotdir = hostile.join("zdotdir");
         assert!(zdotdir.join(".zshenv").is_file(), "the .zshenv was written");
 
-        let out = std::process::Command::new("zsh")
+        let out = tuic_ipc::process::background_command("zsh")
             .arg("-c")
             .arg("print -r -- \"SOURCED:${+functions[__tuic_precmd]}\"")
             .env_clear()

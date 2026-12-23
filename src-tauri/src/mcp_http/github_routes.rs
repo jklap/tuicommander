@@ -787,7 +787,7 @@ mod pr_action_route_tests {
     #[tokio::test]
     async fn a_malformed_base_repo_is_refused_by_the_route_not_sent_to_github() {
         let dir = crate::state::tests_support::create_temp_git_repo();
-        std::process::Command::new("git")
+        tuic_ipc::process::background_command("git")
             .args(["remote", "add", "origin", "https://github.com/me/hello.git"])
             .current_dir(dir.path())
             .output()

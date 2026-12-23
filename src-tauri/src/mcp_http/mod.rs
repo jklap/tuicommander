@@ -8913,7 +8913,7 @@ mod tests {
         // temporary before the symlink spelling is ever compared.
         let links = tempfile::tempdir_in(tuic_test_support::non_temporary_fixture_root()).unwrap();
         let alias = links.path().join("alias");
-        std::os::unix::fs::symlink(repo.path().canonicalize().unwrap(), &alias).unwrap();
+        std::os::unix::fs::symlink(repo.path().canonicalize_verbatim().unwrap(), &alias).unwrap();
         let aliased = names
             .iter()
             .map(|name| alias.join(name).to_string_lossy().into_owned())
@@ -13431,7 +13431,8 @@ mod tests {
             .await
             .unwrap();
         let reply: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
-        let root = std::fs::canonicalize(state.data_dir.join("attachments")).unwrap();
+        let root =
+            tuic_ipc::paths::canonicalize_verbatim(state.data_dir.join("attachments")).unwrap();
         assert_eq!(reply["root"].as_str().unwrap(), root.to_str().unwrap());
         // Which profiles exist depends on the machine; each must carry the full shape.
         for profile in reply["profiles"].as_array().unwrap() {

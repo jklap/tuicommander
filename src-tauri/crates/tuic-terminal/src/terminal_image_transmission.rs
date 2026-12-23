@@ -115,7 +115,7 @@ fn temp_roots() -> Vec<PathBuf> {
     }
     let mut roots: Vec<PathBuf> = candidates
         .into_iter()
-        .filter_map(|candidate| std::fs::canonicalize(candidate).ok())
+        .filter_map(|candidate| tuic_ipc::paths::canonicalize_verbatim(candidate).ok())
         .collect();
     roots.sort();
     roots.dedup();
@@ -159,7 +159,7 @@ fn delete_kitty_temp_file_within(path: &Path, roots: &[PathBuf]) -> bool {
     let Some(parent) = path.parent() else {
         return false;
     };
-    let Ok(canonical_parent) = std::fs::canonicalize(parent) else {
+    let Ok(canonical_parent) = tuic_ipc::paths::canonicalize_verbatim(parent) else {
         return false;
     };
     if !roots.iter().any(|root| canonical_parent.starts_with(root)) {
@@ -619,7 +619,7 @@ mod tests {
         // be what refuses the delete.
         let path = outside.join("tty-graphics-protocol-must-survive.bin");
         std::fs::write(&path, b"keep me").unwrap();
-        let roots = [std::fs::canonicalize(&allowed).unwrap()];
+        let roots = [tuic_ipc::paths::canonicalize_verbatim(&allowed).unwrap()];
 
         assert!(
             !delete_kitty_temp_file_within(&path, &roots),
@@ -644,7 +644,7 @@ mod tests {
     fn t_equals_t_end_to_end_keeps_a_marker_file_outside_every_temp_root() {
         let exe = std::env::current_exe().unwrap();
         let exe_dir = exe.parent().unwrap();
-        let canonical = std::fs::canonicalize(exe_dir).unwrap();
+        let canonical = tuic_ipc::paths::canonicalize_verbatim(exe_dir).unwrap();
         if temp_roots().iter().any(|root| canonical.starts_with(root)) {
             eprintln!(
                 "UNCHECKED: the test binary's dir {} is inside a temp root",
@@ -730,7 +730,7 @@ mod tests {
         std::fs::write(&target, b"outside").unwrap();
         let link_dir = allowed.join("pdir");
         std::os::unix::fs::symlink(&outside, &link_dir).unwrap();
-        let roots = [std::fs::canonicalize(&allowed).unwrap()];
+        let roots = [tuic_ipc::paths::canonicalize_verbatim(&allowed).unwrap()];
 
         let via_link = link_dir.join("tty-graphics-protocol-x.bin");
         assert!(!delete_kitty_temp_file_within(&via_link, &roots));

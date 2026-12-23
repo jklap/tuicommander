@@ -157,7 +157,9 @@ mod tests {
         assert!(stable.exists());
         let mode = std::fs::metadata(&stable).unwrap().permissions().mode();
         assert_eq!(mode & 0o777, 0o755);
-        let output = std::process::Command::new(&stable).output().unwrap();
+        let output = tuic_ipc::process::background_command(&stable)
+            .output()
+            .unwrap();
         assert_eq!(String::from_utf8_lossy(&output.stdout), "tuic-hook 9.9.9");
     }
 
@@ -175,7 +177,9 @@ mod tests {
         write_fake_sidecar(&bundled, "tuic-hook 2.0.0");
         install_stable_copy(bundled.to_str().unwrap(), &stable).unwrap();
 
-        let output = std::process::Command::new(&stable).output().unwrap();
+        let output = tuic_ipc::process::background_command(&stable)
+            .output()
+            .unwrap();
         assert_eq!(String::from_utf8_lossy(&output.stdout), "tuic-hook 2.0.0");
     }
 
@@ -214,7 +218,7 @@ mod tests {
             stable.exists(),
             "must install when nothing was there before"
         );
-        let output = std::process::Command::new(&stable)
+        let output = tuic_ipc::process::background_command(&stable)
             .arg("--version")
             .output()
             .unwrap();
@@ -235,7 +239,7 @@ mod tests {
         write_fake_sidecar(&bundled, "tuic-hook 2.0.0");
         ensure_current_with(|| Ok(bundled.to_string_lossy().into_owned()));
 
-        let output = std::process::Command::new(stable_path())
+        let output = tuic_ipc::process::background_command(stable_path())
             .arg("--version")
             .output()
             .unwrap();

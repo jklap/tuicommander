@@ -1148,7 +1148,7 @@ mod tests {
             std::fs::write(&ps, format!("#!/bin/sh\n{ps_body}\n")).unwrap();
             std::fs::set_permissions(&ps, std::os::unix::fs::PermissionsExt::from_mode(0o755))
                 .unwrap();
-            let status = std::process::Command::new("/bin/sh")
+            let status = tuic_ipc::process::background_command("/bin/sh")
                 .arg("-c")
                 .arg(&cmd)
                 .env_clear()
@@ -1186,7 +1186,7 @@ mod tests {
     #[cfg(unix)]
     fn every_generated_command_is_syntactically_valid_shell() {
         use std::io::Write;
-        use std::process::{Command, Stdio};
+        use std::process::Stdio;
 
         let mut all_commands: Vec<String> = all_maps()
             .into_iter()
@@ -1200,7 +1200,7 @@ mod tests {
         assert_ne!(all_commands, [] as [std::string::String; 0]);
 
         for cmd in all_commands {
-            let mut child = Command::new("sh")
+            let mut child = tuic_ipc::process::background_command("sh")
                 .arg("-n")
                 .stdin(Stdio::piped())
                 .stdout(Stdio::null())
@@ -1420,7 +1420,7 @@ mod tests {
     mod golden_wire_output {
         use super::*;
         use std::io::{Read, Write};
-        use std::process::{Command, Stdio};
+        use std::process::Stdio;
         use tempfile::{NamedTempFile, TempDir};
 
         /// Locate the `tuic-hook` binary Cargo already built for this
@@ -1506,7 +1506,7 @@ mod tests {
             let tty_file = NamedTempFile::new().expect("temp tty file");
             // Absolute path: `path_override` below can replace PATH entirely,
             // which must not also break locating the shell binary itself.
-            let mut command = Command::new("/bin/sh");
+            let mut command = tuic_ipc::process::background_command("/bin/sh");
             command
                 .arg("-c")
                 .arg(cmd)
@@ -2084,7 +2084,7 @@ mod tests {
         fn help_flag_prints_something_and_exits_zero_without_tuic_session() {
             let _binary = install_binary();
             let bin = find_real_binary();
-            let out = Command::new(bin)
+            let out = tuic_ipc::process::background_command(bin)
                 .arg("--help")
                 .env_remove("TUIC_SESSION")
                 .output()
@@ -2156,7 +2156,7 @@ mod tests {
             let _binary = install_binary();
             let bin = find_real_binary();
             let tty_file = NamedTempFile::new().expect("temp tty file");
-            let mut child = Command::new(bin)
+            let mut child = tuic_ipc::process::background_command(bin)
                 .arg("--state")
                 .arg("busy")
                 .env("TUIC_SESSION", "test-session")

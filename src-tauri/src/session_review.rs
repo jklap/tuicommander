@@ -35,6 +35,7 @@ use serde::Serialize;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
+use tuic_ipc::paths::CanonicalPath as _;
 
 // ─────────────────────────── Wire types ─────────────────────────────────────
 
@@ -393,7 +394,7 @@ fn claude_config_base(cfg: Option<&str>) -> Option<PathBuf> {
 /// `plans/` directory (the out-of-repo file a session most often edits).
 fn revert_roots(repo_path: &str, cfg: Option<&str>) -> Vec<PathBuf> {
     let mut roots = Vec::new();
-    if let Ok(repo) = Path::new(repo_path).canonicalize()
+    if let Ok(repo) = Path::new(repo_path).canonicalize_verbatim()
         && let Some(git_root) = tuic_git::git::find_repo_root(&repo)
     {
         roots.push(tuic_git::git::canonical_repo_root(&git_root));
@@ -402,9 +403,11 @@ fn revert_roots(repo_path: &str, cfg: Option<&str>) -> Vec<PathBuf> {
     roots.extend(
         crate::config::registered_repo_paths()
             .into_iter()
-            .filter_map(|p| PathBuf::from(p).canonicalize().ok()),
+            .filter_map(|p| PathBuf::from(p).canonicalize_verbatim().ok()),
     );
-    if let Some(plans) = claude_config_base(cfg).and_then(|b| b.join("plans").canonicalize().ok()) {
+    if let Some(plans) =
+        claude_config_base(cfg).and_then(|b| b.join("plans").canonicalize_verbatim().ok())
+    {
         roots.push(plans);
     }
     roots.retain(|r| r.parent().is_some()); // never `/` itself
@@ -440,7 +443,7 @@ pub(crate) fn resolve_revert_target(
     let (Some(parent), Some(name)) = (path.parent(), path.file_name()) else {
         return Err(refused());
     };
-    let canonical_parent = parent.canonicalize().map_err(|_| refused())?;
+    let canonical_parent = parent.canonicalize_verbatim().map_err(|_| refused())?;
     if !revert_roots(repo_path, cfg)
         .iter()
         .any(|root| canonical_parent.starts_with(root))
@@ -1256,12 +1259,12 @@ fn unified_patch(
 /// resolve, not the directory tree above it. Falls back to the raw path
 /// only when no ancestor resolves either.
 fn canonicalize_best_effort(path: &Path) -> PathBuf {
-    if let Ok(c) = path.canonicalize() {
+    if let Ok(c) = path.canonicalize_verbatim() {
         return c;
     }
     if let Some(parent) = path.parent()
         && let Some(name) = path.file_name()
-        && let Ok(c) = parent.canonicalize()
+        && let Ok(c) = parent.canonicalize_verbatim()
     {
         return c.join(name);
     }
@@ -1421,7 +1424,7 @@ fn build_session_review_full(
     let turn_assignments = assign_turns(&edits, &scan.prompts, &subagent_parent_prompt_id);
     let main_display_name = scan.title.clone().unwrap_or_else(|| "main".to_string());
 
-    let canonical_repo = repo_path.canonicalize().ok();
+    let canonical_repo = repo_path.canonicalize_verbatim().ok();
 
     // Group edit indices by path, preserving first-touch order.
     let mut path_order: Vec<String> = Vec::new();
@@ -3918,7 +3921,7 @@ mod tests {
         // wrongly compare against the *canonicalized* repo root and
         // misclassify a genuinely in-repo file as outside it.
         let (_dir, repo) = fixture_repo();
-        let canonical_repo = Some(repo.canonicalize().unwrap());
+        let canonical_repo = Some(repo.canonicalize_verbatim().unwrap());
         let abs = repo.join("gone.txt");
         let (rel, in_repo) = classify_path(&canonical_repo, &abs);
         assert!(
@@ -4097,7 +4100,7 @@ mod tests {
         // climb to `/` takes as many steps as the *canonical* repo path has
         // components; a `$TMPDIR` reached through a symlink is shorter
         // lexically than it is on disk.
-        for _ in repo.canonicalize().unwrap().components().skip(1) {
+        for _ in repo.canonicalize_verbatim().unwrap().components().skip(1) {
             abs.push("..");
         }
         let abs = abs

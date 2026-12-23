@@ -1474,7 +1474,7 @@ mod tests {
         std::fs::write(&script, codex_script(&[])).unwrap();
         let tty = dir.path().join("fake-tty");
         std::fs::write(&tty, "").unwrap();
-        let status = std::process::Command::new("/bin/sh")
+        let status = tuic_ipc::process::background_command("/bin/sh")
             .arg(&script)
             .arg(r#"{"type":"agent-turn-complete"}"#)
             .env_clear()
@@ -1507,7 +1507,7 @@ mod tests {
             std::fs::write(&ps, format!("#!/bin/sh\n{ps_body}\n")).unwrap();
             std::fs::set_permissions(&ps, std::os::unix::fs::PermissionsExt::from_mode(0o755))
                 .unwrap();
-            let status = std::process::Command::new("/bin/sh")
+            let status = tuic_ipc::process::background_command("/bin/sh")
                 .arg(&script)
                 .arg(r#"{"type":"agent-turn-complete"}"#)
                 .env_clear()

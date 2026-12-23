@@ -85,7 +85,7 @@ pub(crate) fn session_directory_candidates(data_dir: &Path, kind: &str, id: &str
         return Vec::new();
     };
     let mut candidates = vec![data_dir.join("attachments").join(&name)];
-    if let Ok(canonical) = std::fs::canonicalize(data_dir) {
+    if let Ok(canonical) = tuic_ipc::paths::canonicalize_verbatim(data_dir) {
         let canonical = canonical.join("attachments").join(&name);
         if !candidates.contains(&canonical) {
             candidates.push(canonical);

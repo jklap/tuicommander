@@ -70,7 +70,7 @@ mod tests {
     #[test]
     fn group_probe_tracks_a_real_group_until_it_is_killed() {
         use std::os::unix::process::CommandExt;
-        let mut child = std::process::Command::new("sh")
+        let mut child = tuic_ipc::process::background_command("sh")
             .args(["-c", "sleep 30"])
             .process_group(0)
             .spawn()

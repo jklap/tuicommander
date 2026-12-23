@@ -573,6 +573,7 @@ pub(crate) async fn resolve_context_variables(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use tuic_ipc::paths::CanonicalPath as _;
 
     fn base_branch_repo() -> tempfile::TempDir {
         let repo = tempfile::tempdir_in(crate::test_support::test_temp_root()).unwrap();
@@ -1037,7 +1038,7 @@ mod tests {
         );
         let canonical = repo
             .path()
-            .canonicalize()
+            .canonicalize_verbatim()
             .unwrap()
             .to_string_lossy()
             .to_string();
@@ -1072,7 +1073,7 @@ mod tests {
         );
         let main_canonical = repo
             .path()
-            .canonicalize()
+            .canonicalize_verbatim()
             .unwrap()
             .to_string_lossy()
             .to_string();
@@ -1085,7 +1086,7 @@ mod tests {
             vars.get("worktree_path"),
             Some(
                 &wt.path
-                    .canonicalize()
+                    .canonicalize_verbatim()
                     .unwrap()
                     .to_string_lossy()
                     .to_string()
@@ -1108,7 +1109,7 @@ mod tests {
         let repo = setup_prompt_test_repo();
         let repo_name = repo
             .path()
-            .canonicalize()
+            .canonicalize_verbatim()
             .unwrap()
             .file_name()
             .unwrap()

@@ -84,7 +84,7 @@ fn ensure_self_signed_cert_in(
 pub(crate) fn local_mdns_hostname() -> Option<String> {
     #[cfg(target_os = "macos")]
     {
-        let output = std::process::Command::new("scutil")
+        let output = tuic_ipc::process::background_command("scutil")
             .args(["--get", "LocalHostName"])
             .output()
             .ok()?;

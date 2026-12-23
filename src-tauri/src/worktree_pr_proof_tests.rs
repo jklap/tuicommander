@@ -464,7 +464,7 @@ mod upstream {
     }
 
     fn git(dir: &std::path::Path, args: &[&str]) {
-        let out = std::process::Command::new("git")
+        let out = tuic_ipc::process::background_command("git")
             .args(args)
             .current_dir(dir)
             .output()
@@ -495,7 +495,7 @@ mod upstream {
             );
         }
         let tip = String::from_utf8(
-            std::process::Command::new("git")
+            tuic_ipc::process::background_command("git")
                 .args(["rev-parse", "HEAD"])
                 .current_dir(repo.path())
                 .output()

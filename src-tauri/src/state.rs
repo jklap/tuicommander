@@ -7907,19 +7907,19 @@ pub(crate) mod tests_support {
             vec!["config", "user.email", "test@test.com"],
             vec!["config", "user.name", "Test"],
         ] {
-            std::process::Command::new("git")
+            tuic_ipc::process::background_command("git")
                 .args(&args)
                 .current_dir(path)
                 .output()
                 .unwrap();
         }
         std::fs::write(path.join("README.md"), "test").unwrap();
-        std::process::Command::new("git")
+        tuic_ipc::process::background_command("git")
             .args(["add", "."])
             .current_dir(path)
             .output()
             .unwrap();
-        std::process::Command::new("git")
+        tuic_ipc::process::background_command("git")
             .args(["commit", "-m", "initial"])
             .current_dir(path)
             .output()

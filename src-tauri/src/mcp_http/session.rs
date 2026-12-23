@@ -7232,12 +7232,12 @@ mod tests {
         std::fs::write(repo.path().join(".gitignore"), "node_modules/\n").expect("write gitignore");
         std::fs::create_dir_all(repo.path().join("node_modules")).expect("mkdir node_modules");
         std::fs::write(repo.path().join("node_modules/pkg.json"), "{}").expect("write pkg.json");
-        std::process::Command::new("git")
+        tuic_ipc::process::background_command("git")
             .args(["add", ".gitignore"])
             .current_dir(repo.path())
             .output()
             .expect("git add");
-        std::process::Command::new("git")
+        tuic_ipc::process::background_command("git")
             .args(["commit", "-m", "add gitignore"])
             .current_dir(repo.path())
             .output()
@@ -7321,12 +7321,12 @@ mod tests {
         let repo = crate::state::tests_support::create_temp_git_repo();
         std::fs::write(repo.path().join(".gitignore"), "ignored.txt\n").expect("write gitignore");
         std::fs::write(repo.path().join("ignored.txt"), "secret-config").expect("write ignored");
-        std::process::Command::new("git")
+        tuic_ipc::process::background_command("git")
             .args(["add", ".gitignore"])
             .current_dir(repo.path())
             .output()
             .expect("git add");
-        std::process::Command::new("git")
+        tuic_ipc::process::background_command("git")
             .args(["commit", "-m", "add gitignore"])
             .current_dir(repo.path())
             .output()

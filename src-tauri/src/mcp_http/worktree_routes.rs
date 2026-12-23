@@ -743,6 +743,7 @@ pub(super) struct RunSetupScriptRequest {
 #[cfg(test)]
 mod warm_tests {
     use super::*;
+    use tuic_ipc::paths::CanonicalPath as _;
 
     // Catches: safe removal destroys reusable artifacts or allocation leaves stale lifecycle paths.
     #[cfg(unix)]
@@ -825,9 +826,9 @@ mod warm_tests {
                 &crate::worktree::get_worktree_paths(second_config.base_repo.clone()).unwrap()["second"]
                     .path
             )
-            .canonicalize()
+            .canonicalize_verbatim()
             .unwrap(),
-            second.path.canonicalize().unwrap()
+            second.path.canonicalize_verbatim().unwrap()
         );
         // Catches: restoring an archived branch skips the new creator write.
         crate::worktree::remove_worktree_by_workspace_id_with_confirmation(
@@ -1825,7 +1826,7 @@ mod survivor_tests {
         )
         .unwrap();
         // Resolved now: the checkout (and with it any symlinked prefix) is gone after.
-        let expected_cwd = std::fs::canonicalize(&worktree).unwrap();
+        let expected_cwd = tuic_ipc::paths::canonicalize_verbatim(&worktree).unwrap();
         let state = Arc::new(crate::state::tests_support::make_test_app_state());
 
         let response = remove_worktree_http(

@@ -4088,7 +4088,12 @@ async fn managed_codex_spawn_trusts_its_new_cwd_without_writing_user_config() {
     // spells the fixture path differently.
     let expected = format!(
         "projects={{{}={{trust_level=\"trusted\"}}}}",
-        serde_json::to_string(&std::fs::canonicalize(&cwd).unwrap().to_string_lossy()).unwrap()
+        serde_json::to_string(
+            &tuic_ipc::paths::canonicalize_verbatim(&cwd)
+                .unwrap()
+                .to_string_lossy()
+        )
+        .unwrap()
     );
     assert!(
         actual
@@ -4240,7 +4245,12 @@ async fn managed_codex_wrapper_trusts_only_its_spawn_cwd_and_submits_prompt() {
     // spells the fixture path differently.
     let expected = format!(
         "projects={{{}={{trust_level=\"trusted\"}}}}",
-        serde_json::to_string(&std::fs::canonicalize(&cwd).unwrap().to_string_lossy()).unwrap()
+        serde_json::to_string(
+            &tuic_ipc::paths::canonicalize_verbatim(&cwd)
+                .unwrap()
+                .to_string_lossy()
+        )
+        .unwrap()
     );
     assert!(
         actual
@@ -6016,7 +6026,11 @@ async fn wait_for_shell_prompt_with_marker_ignores_silence_idle_until_a_marker_a
     use std::sync::atomic::AtomicU8;
 
     let state = test_state();
-    insert_managed_test_session(&state, "prompt-gate", &std::env::temp_dir().to_string_lossy());
+    insert_managed_test_session(
+        &state,
+        "prompt-gate",
+        &std::env::temp_dir().to_string_lossy(),
+    );
     state.session_maps.shell_states.insert(
         "prompt-gate".to_string(),
         AtomicU8::new(crate::pty::SHELL_IDLE),
@@ -6032,10 +6046,9 @@ async fn wait_for_shell_prompt_with_marker_ignores_silence_idle_until_a_marker_a
     );
 
     let waiting_state = Arc::clone(&state);
-    let waiter =
-        tokio::spawn(
-            async move { wait_for_shell_prompt(&waiting_state, "prompt-gate", 2_000, true).await },
-        );
+    let waiter = tokio::spawn(async move {
+        wait_for_shell_prompt(&waiting_state, "prompt-gate", 2_000, true).await
+    });
     tokio::time::sleep(std::time::Duration::from_millis(20)).await;
     state
         .session_maps
@@ -6058,7 +6071,11 @@ async fn wait_for_shell_prompt_with_marker_still_requires_idle() {
     use std::sync::atomic::AtomicU8;
 
     let state = test_state();
-    insert_managed_test_session(&state, "prompt-gate-busy", &std::env::temp_dir().to_string_lossy());
+    insert_managed_test_session(
+        &state,
+        "prompt-gate-busy",
+        &std::env::temp_dir().to_string_lossy(),
+    );
     state.session_maps.shell_states.insert(
         "prompt-gate-busy".to_string(),
         AtomicU8::new(crate::pty::SHELL_BUSY),
@@ -6192,31 +6209,68 @@ async fn long_write_waits_for_the_line_editor_and_fails_open() {
     let state = test_state();
 
     // Child stays canonical for 0.6 s, then goes raw like zle taking the tty.
-    insert_test_session_running(&state, "canon-then-raw", "sleep 0.6; stty -icanon; sleep 30");
+    insert_test_session_running(
+        &state,
+        "canon-then-raw",
+        "sleep 0.6; stty -icanon; sleep 30",
+    );
     assert_eq!(
         crate::pty::pty_is_canonical(&state, "canon-then-raw"),
         Some(true),
         "a fresh PTY is canonical until its reader changes the mode"
     );
     let started = std::time::Instant::now();
-    assert!(guard(&state, "canon-then-raw", &[long.as_str()], std::time::Duration::from_secs(8)).await);
+    assert!(
+        guard(
+            &state,
+            "canon-then-raw",
+            &[long.as_str()],
+            std::time::Duration::from_secs(8)
+        )
+        .await
+    );
     let waited = started.elapsed();
     assert!(
         waited >= std::time::Duration::from_millis(400),
         "must have held the long line while canonical, only waited {waited:?}"
     );
-    assert_eq!(crate::pty::pty_is_canonical(&state, "canon-then-raw"), Some(false));
+    assert_eq!(
+        crate::pty::pty_is_canonical(&state, "canon-then-raw"),
+        Some(false)
+    );
 
     // A short write is never delayed, even on a canonical PTY.
     insert_test_session_running(&state, "canon-forever", "sleep 30");
     let started = std::time::Instant::now();
-    assert!(guard(&state, "canon-forever", &["ls\n"], std::time::Duration::from_secs(8)).await);
+    assert!(
+        guard(
+            &state,
+            "canon-forever",
+            &["ls\n"],
+            std::time::Duration::from_secs(8)
+        )
+        .await
+    );
     assert!(started.elapsed() < std::time::Duration::from_millis(200));
 
     // A long write to a PTY that never leaves canonical mode fails open at the bound.
     assert!(
-        !guard(&state, "canon-forever", &[long.as_str()], std::time::Duration::from_millis(150)).await
+        !guard(
+            &state,
+            "canon-forever",
+            &[long.as_str()],
+            std::time::Duration::from_millis(150)
+        )
+        .await
     );
     // Unknown session: nothing to wait for.
-    assert!(guard(&state, "no-such", &[long.as_str()], std::time::Duration::from_millis(150)).await);
+    assert!(
+        guard(
+            &state,
+            "no-such",
+            &[long.as_str()],
+            std::time::Duration::from_millis(150)
+        )
+        .await
+    );
 }

@@ -12,6 +12,7 @@
 use std::collections::{HashMap, HashSet};
 use std::net::SocketAddr;
 use std::sync::{Arc, Weak};
+use tuic_ipc::paths::CanonicalPath as _;
 
 use axum::Json;
 use axum::extract::State;
@@ -501,8 +502,10 @@ fn workspace_snapshot(state: &AppState, data: &Value) -> Value {
             // By location, not spelling: a shell reports its cwd as spelled (a
             // symlinked folder, macOS `/var`), git lists worktrees resolved, and
             // the registered repo path is whatever the user added.
-            let resolve =
-                |p: &std::path::Path| p.canonicalize().unwrap_or_else(|_| p.to_path_buf());
+            let resolve = |p: &std::path::Path| {
+                p.canonicalize_verbatim()
+                    .unwrap_or_else(|_| p.to_path_buf())
+            };
             let roots: Vec<std::path::PathBuf> = std::iter::once(std::path::Path::new(path))
                 .chain(
                     worktrees
@@ -1104,7 +1107,7 @@ mod tests {
     fn a_live_agent_is_listed_under_its_repo_whichever_side_is_spelled_through_a_symlink() {
         let state = test_state();
         let temp = tempfile::tempdir_in(crate::test_support::test_temp_root()).unwrap();
-        let real = temp.path().canonicalize().unwrap().join("repo");
+        let real = temp.path().canonicalize_verbatim().unwrap().join("repo");
         std::fs::create_dir_all(real.join("src")).unwrap();
         let alias = temp.path().join("alias");
         std::os::unix::fs::symlink(&real, &alias).unwrap();
@@ -1126,7 +1129,11 @@ mod tests {
             );
         }
         // A sibling directory is still not inside the repo.
-        let sibling = temp.path().canonicalize().unwrap().join("repo-other");
+        let sibling = temp
+            .path()
+            .canonicalize_verbatim()
+            .unwrap()
+            .join("repo-other");
         std::fs::create_dir_all(&sibling).unwrap();
         state.session_maps.sessions.get(sid).unwrap().lock().cwd = Some(s(&sibling));
         let repos = json!({ "repos": { s(&alias): {} }, "repoOrder": [s(&alias)] });

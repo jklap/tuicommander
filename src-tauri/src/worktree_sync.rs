@@ -12,6 +12,7 @@ use crate::config::{CopyPathEntry, CopyPathMode};
 use crate::git_cli::git_cmd;
 use std::collections::HashSet;
 use std::path::{Component, Path};
+use tuic_ipc::paths::CanonicalPath as _;
 
 /// One path to sync from the source worktree into the new one, and how.
 #[derive(Clone, Debug, PartialEq)]
@@ -244,7 +245,9 @@ fn first_symlinked_ancestor(root: &Path, rel: &Path) -> Option<std::path::PathBu
 /// Create a symlink at `dest` pointing at `src` (canonicalized, so the link
 /// keeps working if `dest`'s worktree is relocated relative to `src`'s).
 fn create_symlink(src: &Path, dest: &Path) -> Result<(), String> {
-    let target = src.canonicalize().unwrap_or_else(|_| src.to_path_buf());
+    let target = src
+        .canonicalize_verbatim()
+        .unwrap_or_else(|_| src.to_path_buf());
     #[cfg(unix)]
     {
         std::os::unix::fs::symlink(&target, dest)
@@ -307,16 +310,15 @@ fn copy_recursive(src: &Path, dest: &Path) -> Result<(), String> {
 mod tests {
     use super::*;
     use std::path::PathBuf;
-    use std::process::Command;
     use tempfile::TempDir;
 
     fn init_repo(dir: &Path) {
-        Command::new("git")
+        tuic_ipc::process::background_command("git")
             .args(["init", "-q"])
             .current_dir(dir)
             .status()
             .unwrap();
-        Command::new("git")
+        tuic_ipc::process::background_command("git")
             .args(["commit", "--allow-empty", "-q", "-m", "init"])
             .current_dir(dir)
             .env("GIT_AUTHOR_NAME", "t")
@@ -482,7 +484,10 @@ mod tests {
         assert!(meta.file_type().is_symlink());
         assert_eq!(
             std::fs::read_link(&link).unwrap(),
-            src.path().join("node_modules").canonicalize().unwrap()
+            src.path()
+                .join("node_modules")
+                .canonicalize_verbatim()
+                .unwrap()
         );
     }
 

@@ -687,10 +687,10 @@ mod tests {
     fn a_working_directory_spelled_through_a_symlink_resolves_to_its_registered_repo() {
         use crate::mcp_http::mcp_transport::registered_repo_for_path;
         let temp = tempfile::tempdir_in(crate::test_support::test_temp_root()).unwrap();
-        let real = temp.path().canonicalize().unwrap().join("one");
+        let real = temp.path().canonicalize_verbatim().unwrap().join("one");
         std::fs::create_dir_all(real.join("two/src")).unwrap();
         let alias = temp.path().join("alias");
-        std::os::unix::fs::symlink(temp.path().canonicalize().unwrap(), &alias).unwrap();
+        std::os::unix::fs::symlink(temp.path().canonicalize_verbatim().unwrap(), &alias).unwrap();
         let s = |p: &std::path::Path| p.to_string_lossy().into_owned();
         let aliased_one = s(&alias.join("one"));
 
@@ -716,7 +716,7 @@ mod tests {
         // spelled short.
         let long = temp
             .path()
-            .canonicalize()
+            .canonicalize_verbatim()
             .unwrap()
             .join("a-directory-name-long-enough-to-outweigh-the-nesting-below-it");
         std::fs::create_dir_all(long.join("two/src")).unwrap();

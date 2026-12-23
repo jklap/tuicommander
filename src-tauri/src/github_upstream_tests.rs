@@ -300,7 +300,7 @@ fn base_repo_hint_must_be_owner_slash_name() {
 // ---------------------------------------------------------------------------
 
 fn git(dir: &std::path::Path, args: &[&str]) {
-    let out = std::process::Command::new("git")
+    let out = tuic_ipc::process::background_command("git")
         .args(args)
         .current_dir(dir)
         .output()
@@ -600,7 +600,7 @@ async fn merged_upstream_pr_is_kept_only_while_the_local_branch_is_at_its_head()
     let repo = crate::state::tests_support::create_temp_git_repo();
     git(repo.path(), &["branch", "feature"]);
     let tip = String::from_utf8(
-        std::process::Command::new("git")
+        tuic_ipc::process::background_command("git")
             .args(["rev-parse", "feature"])
             .current_dir(repo.path())
             .output()

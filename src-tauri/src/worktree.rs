@@ -581,7 +581,10 @@ pub(crate) fn workspace_removal_guard(
         return Ok(());
     };
     let checkout = Path::new(&workspace.path);
-    let canonical = |path: &Path| path.canonicalize().unwrap_or_else(|_| path.to_path_buf());
+    let canonical = |path: &Path| {
+        path.canonicalize_verbatim()
+            .unwrap_or_else(|_| path.to_path_buf())
+    };
     if !checkout.exists() || canonical(checkout) == canonical(Path::new(repo_path)) {
         return Ok(());
     }
@@ -1006,6 +1009,7 @@ pub(crate) fn inspect_worktree_removal(
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn retain_finished_checkout(
     state: &Arc<AppState>,
     repo_path: &str,
@@ -6358,7 +6362,7 @@ mod tests {
         fn orphan_check_counts_a_session_registered_to_the_checkout() {
             let repo = setup_test_repo();
             let linked = repo.path().join("linked");
-            let out = std::process::Command::new("git")
+            let out = tuic_ipc::process::background_command("git")
                 .current_dir(repo.path())
                 .args(["worktree", "add", "--detach"])
                 .arg(&linked)
@@ -6992,7 +6996,8 @@ mod tests {
             let links =
                 tempfile::tempdir_in(tuic_test_support::non_temporary_fixture_root()).unwrap();
             let alias = links.path().join("alias");
-            std::os::unix::fs::symlink(repo.path().canonicalize().unwrap(), &alias).unwrap();
+            std::os::unix::fs::symlink(repo.path().canonicalize_verbatim().unwrap(), &alias)
+                .unwrap();
             let aliased_linked = alias.join(linked.file_name().unwrap());
             let state = crate::state::tests_support::make_test_app_state();
 
@@ -7037,7 +7042,8 @@ mod tests {
             let links =
                 tempfile::tempdir_in(tuic_test_support::non_temporary_fixture_root()).unwrap();
             let alias = links.path().join("alias");
-            std::os::unix::fs::symlink(repo.path().canonicalize().unwrap(), &alias).unwrap();
+            std::os::unix::fs::symlink(repo.path().canonicalize_verbatim().unwrap(), &alias)
+                .unwrap();
             let aliased_repo = alias.to_string_lossy().to_string();
             let aliased_linked = alias.join(name).to_string_lossy().to_string();
             (repo, links, linked, aliased_repo, aliased_linked)
@@ -7204,7 +7210,10 @@ mod tests {
         let parts: Vec<&str> = stdout.split('|').collect();
         assert_eq!(
             parts[0],
-            repo.path().canonicalize().unwrap().to_string_lossy(),
+            repo.path()
+                .canonicalize_verbatim()
+                .unwrap()
+                .to_string_lossy(),
             "TUIC_MAIN_REPO_PATH should be the main checkout: {stdout}"
         );
         assert_eq!(parts[1], "env-inject-test");
@@ -7347,7 +7356,10 @@ mod tests {
         assert_eq!(parts[1], "archive-env-test");
         assert_eq!(
             parts[2],
-            repo.path().canonicalize().unwrap().to_string_lossy()
+            repo.path()
+                .canonicalize_verbatim()
+                .unwrap()
+                .to_string_lossy()
         );
     }
 

@@ -1086,6 +1086,7 @@ pub(crate) async fn get_commit_graph(
 mod tests {
     use super::*;
     use tuic_git::test_fixtures::setup_test_repo_with_commit;
+    use tuic_ipc::paths::CanonicalPath as _;
 
     /// Catches: async and synchronous cache hits still canonicalize/load archive settings.
     #[tokio::test]
@@ -1342,7 +1343,11 @@ mod tests {
         assert_eq!(structure.inventory.worktree_diagnostics.len(), 2);
         // Rows carry the canonical path; a symlinked $TMPDIR (macOS /var)
         // spells the fixture path differently.
-        let missing = linked.path().canonicalize().unwrap().join("missing");
+        let missing = linked
+            .path()
+            .canonicalize_verbatim()
+            .unwrap()
+            .join("missing");
         assert!(
             structure
                 .inventory
@@ -1808,7 +1813,7 @@ mod tests {
     async fn repo_structure_survives_a_branch_with_no_reflog() {
         let (_dir, path) = setup_test_repo_with_commit();
         let git = |args: &[&str]| {
-            let out = std::process::Command::new("git")
+            let out = tuic_ipc::process::background_command("git")
                 .arg("-C")
                 .arg(&path)
                 .args(args)
@@ -1817,7 +1822,7 @@ mod tests {
             assert!(out.status.success(), "git {args:?}: {out:?}");
         };
         let base = String::from_utf8(
-            std::process::Command::new("git")
+            tuic_ipc::process::background_command("git")
                 .arg("-C")
                 .arg(&path)
                 .args(["branch", "--show-current"])
@@ -1907,7 +1912,7 @@ mod tests {
         // it as required but its own tests mock the response.
         let (_dir, repo_path) = setup_test_repo_with_commit();
         let wt_path = repo_path.join("wt-busy");
-        std::process::Command::new("git")
+        tuic_ipc::process::background_command("git")
             .current_dir(&repo_path)
             .args([
                 "worktree",
@@ -1938,7 +1943,7 @@ mod tests {
             .expect("get_repo_structure_impl");
 
         let wt_real = wt_path
-            .canonicalize()
+            .canonicalize_verbatim()
             .unwrap_or(wt_path)
             .to_string_lossy()
             .to_string();
@@ -1986,7 +1991,7 @@ mod tests {
             .expect("get_repo_structure_impl");
 
         let repo_real = repo_path
-            .canonicalize()
+            .canonicalize_verbatim()
             .unwrap_or(repo_path)
             .to_string_lossy()
             .to_string();

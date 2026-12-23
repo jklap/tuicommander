@@ -227,19 +227,22 @@ fn child_cannot_discover_a_role_denied_action() {
     let denied = handle_get_tool_schema_for_session(
         &state,
         &serde_json::json!({"tool_name": "agent", "action": "launch"}),
-        child, None,
+        child,
+        None,
     );
     assert!(denied["error"].as_str().is_some(), "{denied}");
     let denied = handle_get_tool_schema_for_session(
         &state,
         &serde_json::json!({"tool_name": "agent_launch"}),
-        child, None,
+        child,
+        None,
     );
     assert!(denied["error"].as_str().is_some(), "{denied}");
     let allowed = handle_get_tool_schema_for_session(
         &state,
         &serde_json::json!({"tool_name": "agent", "action": "send"}),
-        child, None,
+        child,
+        None,
     );
     assert_eq!(allowed["_meta"]["tuic/action"], "send", "{allowed}");
 }
@@ -392,7 +395,8 @@ fn search_ships_prerequisites_and_next_actions_within_the_cap() {
     let none = handle_search_tools_for_session(
         &state,
         &serde_json::json!({"query": "send message to peer agent", "schema_byte_budget": 0}),
-        caller, None,
+        caller,
+        None,
     );
     assert!(
         none.get("schemas").is_none() && none.get("top_schema").is_none(),
@@ -406,7 +410,13 @@ fn search_ships_prerequisites_and_next_actions_within_the_cap() {
 fn an_upstream_tool_name_is_not_split_as_a_native_action() {
     use crate::mcp_http::action_slices::split_action_tool_name;
     for server in SLICED {
-        assert_eq!(split_action_tool_name(&format!("{server}__list_issues")), None);
+        assert_eq!(
+            split_action_tool_name(&format!("{server}__list_issues")),
+            None
+        );
     }
-    assert_eq!(split_action_tool_name("repo_list_issues"), Some(("repo", "list_issues")));
+    assert_eq!(
+        split_action_tool_name("repo_list_issues"),
+        Some(("repo", "list_issues"))
+    );
 }

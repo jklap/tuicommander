@@ -5,6 +5,7 @@
 
 use std::fs;
 use std::path::{Path, PathBuf};
+use tuic_ipc::paths::CanonicalPath as _;
 
 use tempfile::TempDir;
 
@@ -39,7 +40,7 @@ pub fn init_fixture_repo(dir: &Path) {
 /// Panic unless `dir` is the toplevel of its own git repository.
 pub fn assert_own_toplevel(dir: &Path) {
     let want = dir
-        .canonicalize()
+        .canonicalize_verbatim()
         .unwrap_or_else(|err| panic!("canonicalize fixture dir {}: {err}", dir.display()));
     let out = tuic_ipc::process::background_command("git")
         .args(["rev-parse", "--show-toplevel"])
@@ -47,7 +48,7 @@ pub fn assert_own_toplevel(dir: &Path) {
         .output()
         .unwrap_or_else(|err| panic!("run git rev-parse in {}: {err}", dir.display()));
     let got = String::from_utf8_lossy(&out.stdout).trim().to_string();
-    let got = Path::new(&got).canonicalize().ok();
+    let got = Path::new(&got).canonicalize_verbatim().ok();
     assert!(
         out.status.success() && got.as_deref() == Some(want.as_path()),
         "{} is not its own git toplevel (git says {:?}: {}); refusing to run fixture git commands there",

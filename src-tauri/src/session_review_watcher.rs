@@ -25,6 +25,7 @@ use std::sync::{Arc, Weak};
 use std::time::Duration;
 #[cfg(feature = "desktop")]
 use tauri::{AppHandle, Manager};
+use tuic_ipc::paths::CanonicalPath as _;
 
 use crate::AppState;
 use crate::state::AppEvent;
@@ -165,10 +166,10 @@ fn watch_session_review_with_cap(
     // that intentionally exercises the not-found error), matching every
     // other best-effort `.canonicalize().ok()` fallback in this codebase.
     let project_dir_owned = project_dir
-        .canonicalize()
+        .canonicalize_verbatim()
         .unwrap_or_else(|_| project_dir.to_path_buf());
     let session_subdir_owned = session_subdir
-        .canonicalize()
+        .canonicalize_verbatim()
         .unwrap_or_else(|_| session_subdir.clone());
     let transcript_name_owned = transcript_name.clone();
     let session_id_owned = session_id.to_string();

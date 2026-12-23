@@ -1929,19 +1929,19 @@ fn worktree_env_reaches_the_real_child() {
         vec!["config", "user.email", "test@test.com"],
         vec!["config", "user.name", "Test"],
     ] {
-        std::process::Command::new("git")
+        tuic_ipc::process::background_command("git")
             .args(&args)
             .current_dir(repo.path())
             .output()
             .expect("git command");
     }
     std::fs::write(repo.path().join("README.md"), "x").unwrap();
-    std::process::Command::new("git")
+    tuic_ipc::process::background_command("git")
         .args(["add", "."])
         .current_dir(repo.path())
         .output()
         .unwrap();
-    std::process::Command::new("git")
+    tuic_ipc::process::background_command("git")
         .args(["commit", "-m", "init"])
         .current_dir(repo.path())
         .output()
@@ -1967,7 +1967,7 @@ fn worktree_env_reaches_the_real_child() {
         lines.next(),
         Some(
             repo.path()
-                .canonicalize()
+                .canonicalize_verbatim()
                 .unwrap()
                 .to_string_lossy()
                 .as_ref()

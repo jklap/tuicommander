@@ -171,7 +171,7 @@ pub(super) fn calls(f: &Fixture) -> Vec<Value> {
 /// The cwd the fake CLI records: canonical, so a symlinked $TMPDIR (macOS
 /// /var) spelling of the fixture dir still matches.
 pub(super) fn cwd(f: &Fixture) -> String {
-    std::fs::canonicalize(f.dir.path())
+    tuic_ipc::paths::canonicalize_verbatim(f.dir.path())
         .unwrap()
         .to_string_lossy()
         .into_owned()

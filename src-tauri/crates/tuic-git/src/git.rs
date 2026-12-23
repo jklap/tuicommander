@@ -6814,7 +6814,7 @@ mod diff_options_tests {
     use crate::test_fixtures::setup_test_repo_with_commit;
 
     fn git_in(dir: &Path, args: &[&str]) {
-        let out = std::process::Command::new("git")
+        let out = tuic_ipc::process::background_command("git")
             .current_dir(dir)
             .args(args)
             .output()

@@ -135,7 +135,7 @@ fn resolve_bundle_source(app: &tauri::AppHandle) -> Result<PathBuf, String> {
 /// the service is still on disk and Finder will pick it up eventually.
 #[cfg(target_os = "macos")]
 fn refresh_services_menu() {
-    let _ = std::process::Command::new("/System/Library/CoreServices/pbs")
+    let _ = tuic_ipc::process::background_command("/System/Library/CoreServices/pbs")
         .arg("-flush")
         .status();
 }
@@ -201,7 +201,7 @@ const CODESIGN_PATH: &str = "/usr/bin/codesign";
 /// signing succeeded so the caller can log it alongside the install itself,
 /// rather than this warning being the only trace of a real, silent failure.
 fn ad_hoc_sign(bundle: &Path) -> bool {
-    match std::process::Command::new(CODESIGN_PATH)
+    match tuic_ipc::process::background_command(CODESIGN_PATH)
         .args(["--force", "--deep", "--sign", "-"])
         .arg(bundle)
         .output()
@@ -309,7 +309,7 @@ mod tests {
 
         let dest = target_root.path().join(BUNDLE_NAME);
         assert!(
-            !std::process::Command::new(CODESIGN_PATH)
+            !tuic_ipc::process::background_command(CODESIGN_PATH)
                 .args(["--force", "--deep", "--sign", "-"])
                 .arg(&source)
                 .output()
@@ -377,7 +377,7 @@ mod tests {
         for file in ["Info.plist", "document.wflow"] {
             let path = bundle.join(file);
             assert!(path.exists(), "missing {}", path.display());
-            let status = std::process::Command::new("plutil")
+            let status = tuic_ipc::process::background_command("plutil")
                 .arg("-lint")
                 .arg(&path)
                 .status()

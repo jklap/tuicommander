@@ -707,7 +707,7 @@ mod tests {
         // The HTTP twin of the desktop `delete_local_branch` command had no
         // handler-level test of its own.
         let repo = create_temp_git_repo();
-        std::process::Command::new("git")
+        tuic_ipc::process::background_command("git")
             .args(["branch", "bare-branch"])
             .current_dir(repo.path())
             .output()
@@ -729,7 +729,7 @@ mod tests {
 
         assert_eq!(response.status(), StatusCode::OK);
 
-        let out = std::process::Command::new("git")
+        let out = tuic_ipc::process::background_command("git")
             .args(["branch", "--list", "bare-branch"])
             .current_dir(repo.path())
             .output()
@@ -1340,7 +1340,7 @@ mod tests {
     async fn repo_diff_route_honors_scope() {
         let repo = create_temp_git_repo();
         let run = |args: &[&str]| {
-            std::process::Command::new("git")
+            tuic_ipc::process::background_command("git")
                 .current_dir(repo.path())
                 .args(args)
                 .output()
