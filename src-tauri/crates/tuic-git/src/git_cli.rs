@@ -804,16 +804,24 @@ pub fn git_cmd_forks(cwd: &Path) -> usize {
     GIT_CMD_FORKS.get(cwd).map(|n| *n).unwrap_or(0)
 }
 
-/// Policy for an explicit UI-requested merge: allow diverged history, while
-/// preserving `merge.ff=false` users' merge commits. Git parses its own boolean
-/// config and all non-policy mergeOptions; TUIC does not tokenize Git options.
-/// This command-line policy intentionally overrides branch fast-forward flags.
-pub fn requested_merge_ff_policy(cwd: &Path) -> &'static str {
-    let no_ff = git_cmd(cwd)
-        .args(["config", "--type=bool", "--get", "merge.ff"])
-        .run_silent()
-        .is_some_and(|out| out.stdout.trim() == "false");
-    if no_ff { "--no-ff" } else { "--ff" }
+/// Git's own refusal when `merge.ff=only` (or `--ff-only` in the checked-out branch's
+/// `mergeOptions`) meets a diverged history. Nothing has been started or changed when it
+/// fires, so there is nothing to abort.
+pub fn is_fast_forward_refusal(error: &GitError) -> bool {
+    matches!(error, GitError::NonZeroExit { stderr, .. } if stderr.contains("Not possible to fast-forward"))
+}
+
+/// The message for a refused fast-forward-only merge. The repository's own configuration is
+/// honored: TUIC never passes `--ff` to get past it, because a repository that only allows
+/// fast-forward merges (a linear-history policy, a server rule against merge commits) must not
+/// receive a merge commit just because the user clicked Merge.
+pub fn fast_forward_refusal_message(source: &str, target: &str) -> String {
+    format!(
+        "Cannot merge {source} into {target}: this repository only allows fast-forward merges \
+         (merge.ff=only, or --ff-only in the branch's mergeOptions) and {target} has moved on \
+         since {source} was created. Nothing was changed. Rebase {source} onto {target} first, \
+         then merge again."
+    )
 }
 
 /// Create a git command builder rooted at the given directory.
