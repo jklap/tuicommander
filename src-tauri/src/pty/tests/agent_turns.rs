@@ -1477,7 +1477,7 @@ async fn queued_command_drains_after_a_captured_opencode_mini_turn() {
     }
     assert_eq!(
         String::from_utf8(bytes.lock().unwrap()[replayed..].to_vec()).unwrap(),
-        "\u{15}resume queued work\r",
+        "resume queued work\r",
         "the Ready screen must release the queue into the composer"
     );
 }

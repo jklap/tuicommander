@@ -7086,7 +7086,7 @@ fn captured_codex_stale_working_screen_does_not_confirm_queued_enter() {
 
     std::thread::scope(|scope| {
         scope.spawn(|| enqueue_user_command(&state, sid, "wake the agent", None).unwrap());
-        for expected in [b"\x15".as_slice(), b"wake the agent", b"\r"] {
+        for expected in [b"wake the agent".as_slice(), b"\r"] {
             assert_eq!(
                 received
                     .recv_timeout(std::time::Duration::from_secs(5))
@@ -7159,7 +7159,7 @@ fn queued_codex_stop_hook_accepts_working_screen_three_seconds_after_enter() {
 
     std::thread::scope(|scope| {
         scope.spawn(|| enqueue_user_command(&state, sid, "wake the agent", None).unwrap());
-        for expected in [b"\x15".as_slice(), b"wake the agent", b"\r"] {
+        for expected in [b"wake the agent".as_slice(), b"\r"] {
             assert_eq!(
                 received
                     .recv_timeout(std::time::Duration::from_secs(5))
@@ -7195,7 +7195,7 @@ fn queued_codex_stop_hook_accepts_working_screen_three_seconds_after_enter() {
 }
 
 /// Drive one queued Codex delivery whose first Enter draws `screen_after_enter`
-/// (Ctrl-U, text and Enter are consumed first) and report every write the PTY
+/// (text and Enter are consumed first) and report every write the PTY
 /// saw plus whether the delivery ended uncertain. `after_retry` runs once a
 /// second Enter arrives, to draw the agent's reaction.
 #[cfg(unix)]
@@ -7232,7 +7232,7 @@ fn run_codex_queued_delivery(
 
     std::thread::scope(|scope| {
         scope.spawn(|| enqueue_user_command(&state, sid, "wake the agent", None).unwrap());
-        for expected in [b"\x15".as_slice(), b"wake the agent", b"\r"] {
+        for expected in [b"wake the agent".as_slice(), b"\r"] {
             let write = received
                 .recv_timeout(std::time::Duration::from_secs(5))
                 .unwrap();
@@ -7305,7 +7305,8 @@ fn swallowed_enter_on_a_long_codex_brief_is_retried_from_the_paste_placeholder()
     let inputs: Vec<usize> = (0..records.len())
         .filter(|&i| records[i].direction == Input)
         .collect();
-    // Ctrl-U, brief, first Enter, second Enter.
+    // The recorded inputs: Ctrl-U (the injector of that era cleared the line
+    // first; injection no longer sends it), brief, first Enter, second Enter.
     assert_eq!(inputs.len(), 4);
     let brief = String::from_utf8(records[inputs[1]].data.clone()).unwrap();
     // The capture predates the bracketed long-Codex payload: the brief was typed
@@ -7349,7 +7350,7 @@ fn swallowed_enter_on_a_long_codex_brief_is_retried_from_the_paste_placeholder()
 
     std::thread::scope(|scope| {
         scope.spawn(|| enqueue_user_command(&state, sid, &brief, None).unwrap());
-        for expected in [b"\x15".as_slice(), framed_brief.as_bytes(), b"\r"] {
+        for expected in [framed_brief.as_bytes(), b"\r"] {
             let write = received
                 .recv_timeout(std::time::Duration::from_secs(5))
                 .unwrap();
@@ -7517,7 +7518,7 @@ fn queued_claude_hook_busy_four_seconds_after_enter_confirms_submission() {
 
     std::thread::scope(|scope| {
         scope.spawn(|| enqueue_user_command(&state, sid, "wake the agent", None).unwrap());
-        for expected in [b"\x15".as_slice(), b"wake the agent", b"\r"] {
+        for expected in [b"wake the agent".as_slice(), b"\r"] {
             assert_eq!(
                 received
                     .recv_timeout(std::time::Duration::from_secs(15))
@@ -7584,7 +7585,7 @@ fn queued_codex_accepts_ready_then_working_after_enter() {
 
     std::thread::scope(|scope| {
         scope.spawn(|| enqueue_user_command(&state, sid, "wake the agent", None).unwrap());
-        for expected in [b"\x15".as_slice(), b"wake the agent", b"\r"] {
+        for expected in [b"wake the agent".as_slice(), b"\r"] {
             assert_eq!(
                 received
                     .recv_timeout(std::time::Duration::from_secs(5))
@@ -8246,14 +8247,10 @@ fn agent_submission_with_unrecognized_type_keeps_the_unverified_gap_and_plain_pa
             .iter()
             .map(|(_, bytes)| bytes.as_slice())
             .collect::<Vec<_>>(),
-        vec![
-            b"\x15".as_slice(),
-            b"review this".as_slice(),
-            b"\r".as_slice()
-        ]
+        vec![b"review this".as_slice(), b"\r".as_slice()]
     );
     assert!(
-        writes[2].0 - writes[1].0 >= std::time::Duration::from_millis(195),
+        writes[1].0 - writes[0].0 >= std::time::Duration::from_millis(195),
         "an unverified agent keeps the long Enter gap"
     );
 }

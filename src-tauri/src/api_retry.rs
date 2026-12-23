@@ -169,7 +169,7 @@ pub(crate) fn fire(
     if shell != Some(crate::pty::SHELL_IDLE) {
         return Fired::Done;
     }
-    // A draft in the composer would be erased by the writer's Ctrl-U.
+    // The writer appends to the composer, so `continue` would merge into a draft.
     let drafting = state
         .session_maps
         .input_buffers
@@ -329,7 +329,7 @@ mod tests {
     }
 
     /// Catches: the timer firing while the user types a reply in the composer —
-    /// the Ctrl-U of the agent writer erases the draft and `continue` replaces it.
+    /// the agent writer appends, so `continue` would be submitted glued to the draft.
     #[test]
     fn a_draft_in_the_composer_cancels_the_submit() {
         let (state, sid, written) = session(SHELL_IDLE);

@@ -279,7 +279,7 @@ pub(crate) fn push_state_change_to_parent(
     if let Some(dispatch) = enqueue_state_change_to_parent(state, session_id, payload) {
         // The inbox push above already happened on this thread — that is the
         // authoritative copy an `agent wait` can observe. Only the terminal wake
-        // is deferred, because it is the part that sleeps the Ctrl-U gap, and
+        // is deferred, because it is the part that sleeps the Enter gap, and
         // both live producers here are tokio workers (the session-state
         // accumulator and the reader thread's exit path).
         let state = Arc::clone(state);
@@ -1346,6 +1346,12 @@ fn write_submission_to_pty(
 }
 
 /// Multiline text is pasted as one event so embedded newlines are not Enter.
+///
+/// No Ctrl-U is ever sent before it (user decision, dropped-items #16): the
+/// text is appended to whatever the input line already holds. (Main sends a
+/// Ctrl-U in its own read first, because Claude Code strips a Ctrl-U bundled
+/// inside a long chunk as an invisible character and then refuses the Enter.
+/// Never bundle one.)
 pub(super) fn injection_payload(text: &str) -> String {
     if text.contains('\n') {
         bracketed_payload(text)
@@ -1374,8 +1380,8 @@ pub(crate) fn prefill_agent_input(
     )
 }
 
-/// Keep Ctrl-U separate from the paste. Separate flushes alone do not
-/// guarantee separate reads in the agent.
+/// Gap between two keys that an agent must see in separate reads. Separate
+/// flushes alone do not guarantee separate reads.
 pub(super) fn injection_clear_gap() -> std::time::Duration {
     std::time::Duration::from_millis(SUBMIT_TABLE.clear_gap_ms)
 }
@@ -1390,7 +1396,9 @@ const DELAYED_AGENT_QUEUED_SUBMISSION_CONFIRMATION: std::time::Duration =
 /// confirms the turn started. One table for every injection path.
 ///
 /// Measured live 2026-10-02 in a PTY driven with the exact injection bytes
-/// (Ctrl-U, 50ms, payload, gap, CR). `ok` = the turn started on the first Enter.
+/// (then: Ctrl-U, 50ms, payload, gap, CR; Ctrl-U has since been dropped, and it
+/// typed nothing, so the payload/gap/CR results stand). `ok` = the turn started
+/// on the first Enter.
 ///
 /// | agent    | version | plain, short (<= 200 chars) | plain, 1000-2000 chars | bracketed paste |
 /// |----------|---------|-----------------------------|------------------------|-----------------|
@@ -1513,7 +1521,7 @@ pub(crate) fn sleep_agent_enter_gap(agent_type: Option<&str>) {
 /// One piece of injection work, handed off by a caller that must not block.
 type InjectionJob = Box<dyn FnOnce() + Send + 'static>;
 
-/// The thread that pays the Ctrl-U gap so tokio workers do not.
+/// The thread that pays the Enter gap so tokio workers do not.
 ///
 /// Three producers reach injection from a tokio worker — the session-state
 /// accumulator, the per-session silence timer, and the `agent wait` guard's
@@ -1715,19 +1723,11 @@ fn write_command_with_origin(
         );
     }
     state.retire_turn_interrupt(session_id);
-    // Ctrl-U first, alone: see `injection_payload`. It types nothing, so a
-    // failure before the first text byte cannot make a retry type the command
-    // twice — hence it reports `NotStarted` and the text write counts from zero.
-    if let Err((_, error)) = write_all_with_progress(writer.as_mut(), b"\x15", 0) {
-        return (InjectionOutcome::NotStarted(error), 0);
-    }
-    if let Err(error) = writer.flush() {
-        return (
-            InjectionOutcome::NotStarted(format!("Flush failed: {error}")),
-            0,
-        );
-    }
-    std::thread::sleep(injection_clear_gap());
+    // No leading Ctrl-U: injected text is APPENDED to whatever the composer or
+    // shell line already holds, never replaces it (user decision, dropped-items
+    // #16). Automated submits that must not merge into a half-typed line are
+    // refused up front by `agent_composer_rejection` ("partial_composer"), not
+    // cleared here.
     if let Err((written, error)) = write_all_with_progress(writer.as_mut(), payload.as_bytes(), 0) {
         return (
             if written == 0 {
@@ -2683,7 +2683,7 @@ pub(crate) enum ForcedPromptOutcome {
 /// (or was swallowed), `note_submitted_input` still recorded a submitted turn, so
 /// the session sits on that Protocol-rank busy latch until `PROTOCOL_STALE_TIMEOUT`
 /// and nothing retries — the documented 500+ s hang. This is the retry: one direct
-/// write, under the same writer lock and Ctrl-U boundary every forced write uses,
+/// write, under the same writer lock and Enter boundary every forced write uses,
 /// refused when typing could clobber the user's draft or answer an open dialog.
 pub(crate) fn force_type_deferred_prompt(
     state: &AppState,
@@ -3577,7 +3577,7 @@ fn append_and_flush(
 /// Two holds remain, and they are the reason this is not a raw write: a
 /// confident question (speech must never answer a permission dialog) and a
 /// draft in the composer. A held turn stays with the caller. The write itself
-/// is the framed path every injection uses (Ctrl-U, text, a separate Enter).
+/// is the framed path every injection uses (text, then a separate Enter).
 #[cfg(feature = "dictation")]
 pub(crate) fn write_voice_turn(
     state: &AppState,

@@ -995,12 +995,16 @@ agent's own exit message, not output to forward. TUICommander writes nothing to
 the PTY or to disk in response. (The former `no-session-inject.<TUIC_SESSION>`
 flag files were removed on 2026-11-21: no shell wrapper read them any more.)
 
-## Ctrl-U Prefix Handling
+## No Ctrl-U Prefix (Injected Text Is Appended)
 
-Single-key PTY writes that should clear the current input line prepend `\x15` (Ctrl-U) on POSIX shells. The selection is **shell-family aware**, not host-platform aware: the detected shell (`bash`/`zsh`/`fish` → POSIX, `powershell`/`cmd` → Windows) drives the choice. Mixing PowerShell on macOS or a POSIX shell via WSL/MSYS now behaves correctly. Native Windows shells skip the prefix entirely to avoid inserting a literal `^U`.
+TUICommander never sends a Ctrl-U (`\x15`) before injected text — not from the frontend helpers, not from the backend's `write_agent_command_with_boundary` (MCP/HTTP `session submit`, inbox wakes, deferred prompts, queued commands, dictation). Injected text is **appended** to whatever the input line already holds; it never replaces it (user decision, dropped-items #16). Automated submits that must not merge into a half-typed line are refused up front instead (`partial_composer` in `agent_composer_rejection`; dictation's `Draft` hold; the deferred-prompt watchdog's half-typed-line refusal). Main used to clear the line with a Ctrl-U in its own write; never reintroduce one bundled into the text — Claude Code strips a Ctrl-U inside a long chunk as an invisible character and then refuses the Enter. `ShellFamily`/`get_session_shell_family` remain as an informational classification (it only ever decided whether to skip that prefix on cmd/PowerShell).
+
+The one place a Ctrl-U is still written is an explicit user operation, not an injection: the mobile
+composer's draft-to-queue transfer (`enqueue_owned_draft`, see "Mobile Queue" below) clears the live draft after
+moving it into the queue, and only when the caller's `expectedDraft` matches what the composer holds.
 
 Frontend input helpers route through `src/utils/sendCommand.ts`:
-- `sendCommand(fn, text)` — full command: `Ctrl-U` (family-gated) + text + `\r`. With an agent attached, Ctrl-U precedes text by 50 ms. Enter follows text by 200 ms for Codex and 50 ms for other known agents. If the type is unknown but a non-shell process owns the foreground, the frontend uses agent framing and the 200 ms gap; a failed foreground probe keeps shell framing and delays Enter. Claude Code strips a Ctrl-U inside a long pasted text; Codex suppresses Enter for 120 ms after a paste burst.
+- `sendCommand(fn, text)` — full command: text + `\r` (the `shellFamily` argument is accepted but no longer changes the bytes). Enter follows text by 200 ms for Codex and 50 ms for other known agents. If the type is unknown but a non-shell process owns the foreground, the frontend uses agent framing and the 200 ms gap; a failed foreground probe keeps shell framing and delays Enter. Codex suppresses Enter for 120 ms after a paste burst.
 - `sendPtyKey(fn, key)` — pass-through single key/escape sequence. No prefix, no trailing CR. Use for `ChoicePrompt` option keys, TUI app navigation, and any raw-stdin interaction.
 
 `agentInputPayload` and Rust's agent submission profile frame Claude text above
@@ -1330,7 +1334,7 @@ Queued confirmation waits run per session so a silent agent does not block other
 requires a confirmed-idle managed agent, an empty composer, no confident
 dialog, and an empty shared injection FIFO. It never adds itself to that FIFO.
 The claim marks the session BUSY before any bytes; one PTY writer guard then
-spans Ctrl-U, a 50 ms gap, the text in optional bracketed paste, a second
+spans the text in optional bracketed paste (no Ctrl-U: it is appended), a
 gap (200 ms for Codex or an undetected agent type, 50 ms for known other agents), and CR, so
 neither raw input nor a peer can splice the command. A peer arriving after the
 claim queues; a peer that claims first makes submission reject.
@@ -1364,8 +1368,8 @@ empty screens fail closed. Other agents keep their tracked-editor gate.
 Dropping phantom tracking without Ctrl-U is not a safe substitute: the next
 payload could append to an unpainted real draft. Recovery therefore does not
 write anything without composer paint evidence. The normal managed submission
-may send its existing Ctrl-U prefix only after the shared empty-composer claim;
-recovery itself never sends Ctrl-U. In the worst case, one unpainted character
+waits for the shared empty-composer claim; neither it nor recovery sends a Ctrl-U
+(injected text is appended). In the worst case, one unpainted character
 plus any number of cursor/title updates still blocks all managed payload bytes.
 A genuine discard that produces no visible composer-row change also stays
 blocked rather than risking a real draft.

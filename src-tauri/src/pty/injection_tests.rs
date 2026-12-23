@@ -1610,7 +1610,7 @@ fn a_prompt_that_lands_after_the_warning_closes_the_loop() {
 
     std::thread::scope(|scope| {
         scope.spawn(|| flush_pending_injections_blocking(&state, child_id));
-        for expected in [b"\x15".as_slice(), b"review the draft", b"\r"] {
+        for expected in [b"review the draft".as_slice(), b"\r"] {
             assert_eq!(
                 received
                     .recv_timeout(std::time::Duration::from_secs(5))
@@ -2181,7 +2181,7 @@ fn agent_submission_claim_prevents_concurrent_peer_splicing() {
     assert_eq!(peer, PtyDelivery::Queued);
     assert_eq!(
         String::from_utf8(bytes.lock().unwrap().clone()).unwrap(),
-        "\u{15}atomic command\r",
+        "atomic command\r",
         "the peer payload must not land between the split payload and Enter"
     );
     assert_eq!(
@@ -2225,13 +2225,12 @@ fn agent_submission_writer_lock_prevents_raw_input_splicing() {
     assert!(matches!(submitted, AgentSubmissionWrite::Complete { .. }));
     assert_eq!(
         String::from_utf8(bytes.lock().unwrap().clone()).unwrap(),
-        "\u{15}atomic command\rraw input",
+        "atomic command\rraw input",
         "a raw writer may follow the submission but cannot land before its Enter"
     );
 }
 
-/// The Ctrl-U gap is 50 ms of REAL time that cannot be shortened, paid
-/// twice per message (~100 ms: before the text and before the Enter), and it is
+/// The Enter gap is at least 50 ms of REAL time that cannot be shortened, and it is
 /// held under the session writer mutex on purpose — `agent_submission_writer_
 /// lock_prevents_raw_input_splicing` pins that exact byte sequence. So the only
 /// way a caller stops paying it is to stop being the thread that waits.
@@ -2268,7 +2267,7 @@ fn flush_hands_the_enter_gap_to_the_injection_worker_not_the_caller() {
     }
     assert_eq!(
         String::from_utf8(bytes.lock().unwrap().clone()).unwrap(),
-        "\u{15}wake up\r",
+        "wake up\r",
         "the deferred injection must be byte-identical to the inline one"
     );
     assert_eq!(
@@ -2556,7 +2555,7 @@ async fn queued_codex_command_submits_when_ready_confirms_after_shell_idle() {
     tokio::task::yield_now().await;
     running.store(false, Ordering::Release);
 
-    for expected in [b"\x15".as_slice(), b"resume queued work", b"\r"] {
+    for expected in [b"resume queued work".as_slice(), b"\r"] {
         let actual = received
             .recv_timeout(std::time::Duration::from_secs(15))
             .expect("ready confirmation must submit queued command without a new shell edge");
@@ -2725,7 +2724,7 @@ fn queued_working_hint_after_enter_confirms_agy() {
 
     std::thread::scope(|scope| {
         scope.spawn(|| enqueue_user_command(&state, &sid, "check status", None).unwrap());
-        for expected in [b"\x15".as_slice(), b"check status", b"\r"] {
+        for expected in [b"check status".as_slice(), b"\r"] {
             assert_eq!(
                 received
                     .recv_timeout(std::time::Duration::from_secs(5))
@@ -2781,7 +2780,7 @@ fn a_voice_turn_to_a_busy_agent_is_written_immediately_and_never_queued() {
 
     assert_eq!(
         String::from_utf8(bytes.lock().unwrap().clone()).unwrap(),
-        "\u{15}check the logs\r",
+        "check the logs\r",
         "the same framed write every delivery uses, never raw text"
     );
     assert_eq!(queued_command_count(&state, "voice-now"), 0);
@@ -2807,7 +2806,7 @@ fn a_voice_turn_to_an_idle_agent_is_written_and_starts_a_turn() {
     );
     assert_eq!(
         String::from_utf8(bytes.lock().unwrap().clone()).unwrap(),
-        "\u{15}hello\r"
+        "hello\r"
     );
     assert_eq!(shell_state_of(&state, "voice-idle"), SHELL_BUSY);
 }
@@ -2834,8 +2833,8 @@ fn a_voice_turn_is_held_by_a_confident_question() {
     );
 }
 
-/// A draft in the composer holds the turn: the Ctrl-U that opens every write
-/// would erase what the user is typing.
+/// A draft in the composer holds the turn: the spoken text would otherwise be
+/// merged into what the user is typing.
 #[cfg(all(unix, feature = "dictation"))]
 #[test]
 fn a_voice_turn_is_held_by_partial_input() {
@@ -2876,7 +2875,7 @@ fn a_voice_turn_leaves_the_compose_queue_alone() {
 
     assert_eq!(
         String::from_utf8(bytes.lock().unwrap().clone()).unwrap(),
-        "\u{15}spoken\r"
+        "spoken\r"
     );
     assert_eq!(
         list_queued_commands(&state, "voice-compose")
@@ -3027,7 +3026,7 @@ fn list_and_remove_expose_every_parked_entry() {
 }
 
 /// The idle path, end to end against a real PTY: an idle agent gets the text
-/// typed and submitted at once (Ctrl-U prefix, CR in a separate write), so
+/// typed and submitted at once (no Ctrl-U prefix, CR in a separate write), so
 /// enqueueing costs nothing when there is no turn to protect.
 #[cfg(unix)]
 #[test]
@@ -3040,7 +3039,7 @@ fn enqueue_types_immediately_when_agent_is_idle() {
     assert_eq!((outcome.typed, outcome.queued), (true, 0));
     assert_eq!(
         String::from_utf8(bytes.lock().unwrap().clone()).unwrap(),
-        "\u{15}ship it\r"
+        "ship it\r"
     );
 }
 
@@ -3063,7 +3062,7 @@ fn enqueue_never_overtakes_a_command_already_waiting() {
     assert_eq!((outcome.typed, outcome.queued), (false, 1));
     assert_eq!(
         String::from_utf8(bytes.lock().unwrap().clone()).unwrap(),
-        "\u{15}first\r",
+        "first\r",
         "the older command is the one that reached the composer"
     );
     assert_eq!(
@@ -3273,27 +3272,26 @@ fn real_activity_invalidates_injection_rollback_ownership() {
     );
 }
 
-/// Ctrl-U types nothing, and a claim requires an empty composer, so a text
-/// write that fails before its first byte left the composer as it was: the
-/// submission is retry-safe. Counting the text's progress from the Ctrl-U byte
-/// would silently turn this into `Uncertain` and forbid the retry.
+/// A claim requires an empty composer, so a text write that fails before its
+/// first byte left the composer as it was: the submission is retry-safe. (The
+/// text is the FIRST write: no Ctrl-U precedes it any more, dropped-items #16.)
 #[cfg(unix)]
 #[test]
-fn text_write_failing_after_ctrl_u_is_a_clean_failure_and_releases_the_claim() {
+fn text_write_failing_before_its_first_byte_is_a_clean_failure_and_releases_the_claim() {
     let state = crate::state::tests_support::make_test_app_state();
-    agent_session(&state, "ctrl-u-then-fail", SHELL_IDLE);
+    agent_session(&state, "text-write-fails", SHELL_IDLE);
     insert_session_with_writer(
         &state,
-        "ctrl-u-then-fail",
+        "text-write-fails",
         Box::new(FailsAtWrite {
             calls: 0,
-            fail_at: 1,
+            fail_at: 0,
             partial: false,
         }),
         TtyMode::Raw,
     );
 
-    let outcome = write_agent_submission_to_pty(&state, "ctrl-u-then-fail", "retry me");
+    let outcome = write_agent_submission_to_pty(&state, "text-write-fails", "retry me");
 
     assert!(
         matches!(outcome, AgentSubmissionWrite::Failed(ref e) if e.contains("injected PTY failure")),
@@ -3303,7 +3301,7 @@ fn text_write_failing_after_ctrl_u_is_a_clean_failure_and_releases_the_claim() {
         state
             .session_maps
             .shell_states
-            .get("ctrl-u-then-fail")
+            .get("text-write-fails")
             .map(|value| value.load(Ordering::Acquire)),
         Some(SHELL_IDLE),
         "a clean failure must hand the idle composer back for the retry"
@@ -3313,21 +3311,21 @@ fn text_write_failing_after_ctrl_u_is_a_clean_failure_and_releases_the_claim() {
 /// Part of the text reached the composer: a retry would type it twice.
 #[cfg(unix)]
 #[test]
-fn partial_text_write_after_ctrl_u_is_uncertain() {
+fn partial_text_write_is_uncertain() {
     let state = crate::state::tests_support::make_test_app_state();
-    agent_session(&state, "ctrl-u-then-partial", SHELL_IDLE);
+    agent_session(&state, "text-write-partial", SHELL_IDLE);
     insert_session_with_writer(
         &state,
-        "ctrl-u-then-partial",
+        "text-write-partial",
         Box::new(FailsAtWrite {
             calls: 0,
-            fail_at: 1,
+            fail_at: 0,
             partial: true,
         }),
         TtyMode::Raw,
     );
 
-    let outcome = write_agent_submission_to_pty(&state, "ctrl-u-then-partial", "retry me");
+    let outcome = write_agent_submission_to_pty(&state, "text-write-partial", "retry me");
 
     assert!(
         matches!(outcome, AgentSubmissionWrite::Uncertain(_)),
@@ -3337,7 +3335,7 @@ fn partial_text_write_after_ctrl_u_is_uncertain() {
         state
             .session_maps
             .shell_states
-            .get("ctrl-u-then-partial")
+            .get("text-write-partial")
             .map(|value| value.load(Ordering::Acquire)),
         Some(SHELL_BUSY),
         "an uncertain delivery keeps the claim"
@@ -3372,16 +3370,13 @@ fn uncertain_injection_preserves_busy_and_surfaces_status_flag() {
 
 #[test]
 fn injection_payload_single_line_is_the_text_alone() {
-    // Single-line: no paste wrapper, and no Ctrl-U — that travels in its own write.
+    // Single-line: no paste wrapper, and never a Ctrl-U (dropped-items #16).
     assert_eq!(injection_payload("hello"), "hello");
 }
 
-/// Claude Code (verified live on v2.1.280) treats a long input chunk as a
-/// paste. A Ctrl-U inside it is stripped as an invisible character, and Claude
-/// then refuses the Enter that follows ("review and press Enter to send") —
-/// a 584-char submission stayed unsent even with a 500ms Enter gap. Ctrl-U
-/// must reach the child in its own read, so it goes out a real gap before the
-/// text, and the text a real gap before the Enter.
+/// No Ctrl-U precedes the text (dropped-items #16: injected text is appended,
+/// never replaces what the user typed), and the text goes out a real gap
+/// before the Enter, so the CR reaches the child in its own read.
 ///
 /// Codex is the other half of the same defect (story 1163): it ingests a long
 /// plain write as a paste burst and swallows an Enter that lands inside it
@@ -3390,7 +3385,7 @@ fn injection_payload_single_line_is_the_text_alone() {
 /// outlast a length-dependent ingestion time.
 #[cfg(unix)]
 #[test]
-fn agent_submission_keeps_ctrl_u_gap_and_waits_out_short_prompt_paste_suppression() {
+fn agent_submission_sends_no_ctrl_u_and_waits_out_short_prompt_paste_suppression() {
     // Catches: a short plain prompt needs the suppression gap, not just split writes.
     // Native 0.174.0: CR at 50.568 ms stayed in the composer; 204.459 ms submitted.
     let state = crate::state::tests_support::make_test_app_state();
@@ -3416,16 +3411,9 @@ fn agent_submission_keeps_ctrl_u_gap_and_waits_out_short_prompt_paste_suppressio
 
     let writes = writes.lock().unwrap();
     let chunks: Vec<&[u8]> = writes.iter().map(|(_, bytes)| bytes.as_slice()).collect();
-    assert_eq!(
-        chunks,
-        vec![b"\x15".as_slice(), text.as_bytes(), b"\r".as_slice()]
-    );
+    assert_eq!(chunks, vec![text.as_bytes(), b"\r".as_slice()]);
     assert!(
-        writes[1].0 - writes[0].0 >= std::time::Duration::from_millis(45),
-        "Ctrl-U and the text must not share a read"
-    );
-    assert!(
-        writes[2].0 - writes[1].0 >= std::time::Duration::from_millis(195),
+        writes[1].0 - writes[0].0 >= std::time::Duration::from_millis(195),
         "the CR must wait out short prompt paste suppression"
     );
 
@@ -3546,7 +3534,7 @@ fn long_claude_submission_frames_the_recorded_dictation_payload() {
     write_agent_command_to_pty(&state, "claude-long-dictation", text).unwrap();
     assert_eq!(
         *bytes.lock().unwrap(),
-        format!("\x15\x1b[200~{text}\x1b[201~\r").as_bytes()
+        format!("\x1b[200~{text}\x1b[201~\r").as_bytes()
     );
 }
 
@@ -3699,7 +3687,7 @@ fn configured_agent_is_submittable_during_shell_startup_before_first_observation
         write_agent_submission_to_pty(&state, sid, "start task"),
         AgentSubmissionWrite::Complete { .. }
     ));
-    assert_eq!(*probe.bytes.lock().unwrap(), b"\x15start task\r");
+    assert_eq!(*probe.bytes.lock().unwrap(), b"start task\r");
 }
 
 /// Catches: a configured preset stays permanently armed after its agent was
@@ -4746,7 +4734,7 @@ fn recorded_claude_turn_publishes_retained_choices_once() {
     );
 }
 
-/// Catches: a draft typed after the plugin's empty read gets cleared by Ctrl-U.
+/// Catches: a draft typed after the plugin's empty read gets merged into the plugin's submission.
 #[cfg(unix)]
 #[test]
 fn guarded_keepalive_preserves_a_draft_that_arrives_before_submission() {
@@ -4817,7 +4805,7 @@ fn guarded_keepalive_serializes_user_input_through_bookkeeping() {
     assert!(send_agent_input_if_empty_blocking(&state, sid, "[noop]").unwrap());
     drop(guard);
     worker.join().unwrap().unwrap();
-    assert_eq!(*written.lock().unwrap(), b"\x15[noop]\rdraft");
+    assert_eq!(*written.lock().unwrap(), b"[noop]\rdraft");
     assert_eq!(
         state
             .session_maps
@@ -4884,7 +4872,7 @@ fn queued_user_reply_resumes_progress_blocked_in_fifo_order() {
             .lock()
             .confirm_idle();
         flush_pending_injections_blocking(&state, sid);
-        expected.push_str(&format!("\u{15}{text}\r"));
+        expected.push_str(&format!("{text}\r"));
         assert_eq!(
             String::from_utf8(bytes.lock().unwrap().clone()).unwrap(),
             expected,
@@ -5043,7 +5031,7 @@ fn chat_pending_send_now_and_idle_drain_deliver_exactly_once() {
         );
         assert_eq!(
             *bytes.lock().unwrap(),
-            b"\x15Review now\r",
+            b"Review now\r",
             "idle_wins={idle_wins}"
         );
         assert!(list_queued_commands(&state, "chat-pending").is_empty());
@@ -5093,7 +5081,7 @@ fn chat_pending_codex_send_now_still_interrupts_then_submits() {
     assert_eq!(send.join().unwrap(), Ok(true));
     // The idle edge's FIFO flush types the prompt, as the silence timer does.
     flush_pending_injections_blocking(&state, "chat-codex");
-    assert_eq!(*bytes.lock().unwrap(), b"\x1b\x15chosen\r");
+    assert_eq!(*bytes.lock().unwrap(), b"\x1bchosen\r");
 }
 
 // Catches: the tooltip promising background for a harness that interrupts, or
@@ -5161,7 +5149,7 @@ fn steer_interrupts_each_working_harness_before_delivering_owner_text() {
         assert_eq!(result, Ok(true), "{agent}");
         assert_eq!(
             *bytes.lock().unwrap(),
-            b"\x1b\x15owner correction\r",
+            b"\x1bowner correction\r",
             "{agent}"
         );
         let remaining = list_queued_commands(&state, sid);
@@ -5210,7 +5198,7 @@ fn steer_clears_a_prompt_claude_restored_into_the_composer() {
     wait_for(b"\x1b\x15");
     interrupt_settles_to_idle_edge(&state, sid);
     assert_eq!(send.join().unwrap(), Ok(true));
-    assert_eq!(*bytes.lock().unwrap(), b"\x1b\x15\x15owner correction\r");
+    assert_eq!(*bytes.lock().unwrap(), b"\x1b\x15owner correction\r");
 }
 
 // Catches: unsupported or dialog-owned composers losing the queued prompt before refusal.
@@ -5278,7 +5266,7 @@ fn chat_pending_concurrent_turn_end_and_steer_have_one_writer() {
     send_queued_command_now(&state, "chat-race", id).unwrap();
     idle.join().unwrap();
     // Either writer finds the agent idle: no running tool to background.
-    assert_eq!(&*bytes.lock().unwrap(), b"\x15once\r");
+    assert_eq!(&*bytes.lock().unwrap(), b"once\r");
     assert!(list_queued_commands(&state, "chat-race").is_empty());
 }
 
@@ -5375,7 +5363,7 @@ fn chat_send_now_owner_text_wins_the_interrupt_idle_edge_over_mail_wakes() {
 
         let written = String::from_utf8(bytes.lock().unwrap().clone()).unwrap();
         assert!(
-            written.starts_with("\x1b\x15Boss steering\r"),
+            written.starts_with("\x1bBoss steering\r"),
             "orchestrator={orchestrator}: the owner text must be the first turn after the interrupt, got {written:?} (send now: {result:?})"
         );
         assert_eq!(result, Ok(true), "orchestrator={orchestrator}");
@@ -5472,7 +5460,7 @@ fn chat_send_now_repeat_while_interrupt_pending_writes_no_second_esc() {
         assert_eq!(&*bytes.lock().unwrap(), b"\x1b");
         interrupt_settles_to_idle_edge(&state, sid);
         assert_eq!(send.join().unwrap(), Ok(true));
-        assert_eq!(&*bytes.lock().unwrap(), b"\x1b\x15first\r");
+        assert_eq!(&*bytes.lock().unwrap(), b"\x1bfirst\r");
         assert_eq!(list_queued_commands(&state, sid)[0].text, "second");
     }
 }
@@ -5690,7 +5678,7 @@ fn send_now_delivers_a_compose_command_to_an_agent_that_refused_its_turn() {
         .push_back(parked);
 
     assert_eq!(send_queued_command_now(&state, sid, id), Ok(true));
-    assert_eq!(&*bytes.lock().unwrap(), b"\x15config fixed, continue\r");
+    assert_eq!(&*bytes.lock().unwrap(), b"config fixed, continue\r");
     assert!(list_queued_commands(&state, sid).is_empty());
 }
 
