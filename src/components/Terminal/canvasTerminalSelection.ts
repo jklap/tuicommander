@@ -556,6 +556,9 @@ export function createCanvasSelectionController(): CanvasSelectionController {
 export function createCanvasSearchController(): CanvasSearchController {
 	let matches: SearchMatch[] = [];
 	let activeIndex = -1;
+	// The user's match when a redraw of its row dropped it: until the re-search lands,
+	// `activeIndex` is only a stand-in and must not be what `replace` preserves.
+	let droppedActive: SearchMatch | null = null;
 
 	const active = () => (activeIndex >= 0 ? (matches[activeIndex] ?? null) : null);
 
@@ -576,7 +579,8 @@ export function createCanvasSearchController(): CanvasSearchController {
 			// `preserveActiveByValue` so a genuinely new/different query doesn't
 			// coincidentally inherit "active" from an unrelated old match that
 			// happens to land at the same row/col.
-			const previouslyActive = active();
+			const previouslyActive = droppedActive ?? active();
+			droppedActive = null;
 			matches = nextMatches;
 			const survivingIndex =
 				preserveActiveByValue && previouslyActive
@@ -594,6 +598,7 @@ export function createCanvasSearchController(): CanvasSearchController {
 		clear() {
 			matches = [];
 			activeIndex = -1;
+			droppedActive = null;
 		},
 		dropRows(rows) {
 			if (matches.length === 0 || rows.size === 0) return false;
@@ -604,16 +609,19 @@ export function createCanvasSearchController(): CanvasSearchController {
 			// Keep the cursor on the same match when it survived, so a re-render
 			// mid-search doesn't teleport the user to a different hit.
 			const survivingIndex = previouslyActive ? kept.indexOf(previouslyActive) : -1;
+			if (survivingIndex < 0) droppedActive ??= previouslyActive;
 			activeIndex = survivingIndex >= 0 ? survivingIndex : kept.length > 0 ? 0 : -1;
 			return true;
 		},
 		next() {
 			if (matches.length === 0) return null;
+			droppedActive = null;
 			activeIndex = (activeIndex + 1) % matches.length;
 			return active();
 		},
 		previous() {
 			if (matches.length === 0) return null;
+			droppedActive = null;
 			activeIndex = (activeIndex - 1 + matches.length) % matches.length;
 			return active();
 		},

@@ -330,6 +330,26 @@ describe("canvas terminal search controller", () => {
 			expect(search.matches).toEqual([matches[0], matches[1]]);
 		});
 
+		// Catches: a redraw of the row the user navigated to leaves the stand-in match
+		// active, and the re-search then preserves that instead of the user's choice.
+		it("returns to the user's match when the re-search finds it again", () => {
+			const search = createCanvasSearchController();
+			search.replace(matches, { historySize: 20, displayOffset: 10, screenRows: 8 });
+			search.dropRows(new Set([15]));
+			search.dropRows(new Set([2])); // the stand-in is redrawn too
+			search.replace([...matches], { historySize: 20, displayOffset: 20, screenRows: 8 });
+			expect(search.activeIndex).toBe(2);
+		});
+
+		it("keeps an explicit move made while the redrawn match was missing", () => {
+			const search = createCanvasSearchController();
+			search.replace(matches, { historySize: 20, displayOffset: 10, screenRows: 8 });
+			search.dropRows(new Set([15]));
+			expect(search.next()).toEqual(matches[1]);
+			search.replace([...matches], { historySize: 20, displayOffset: 10, screenRows: 8 });
+			expect(search.activeIndex).toBe(1);
+		});
+
 		it("resets to no active match when every match is rewritten", () => {
 			const search = createCanvasSearchController();
 			search.replace(matches, { historySize: 20, displayOffset: 10, screenRows: 8 });
