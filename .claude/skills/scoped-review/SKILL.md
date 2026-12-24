@@ -94,6 +94,6 @@ refactors with no behavior change, or test-only changes.
 ## Don't re-litigate accepted design
 
 Before reporting a finding, check whether it's already an accepted decision in `AGENTS.md`'s
-"Accepted Security Decisions" section (permissive CSP, `dangerouslyDisableAssetCspModification`,
+"Accepted Security Decisions" section (permissive CSP, `dangerousDisableAssetCspModification`,
 plugin capability model, the self-signed-HTTPS redirect, etc.) — these are known and intentional
 for this local-first dev tool; don't flag them again without a genuinely new exploitation path.

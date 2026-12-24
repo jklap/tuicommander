@@ -2,7 +2,7 @@
 name: live-verify-debug-instance
 description: >
   Live-verify a Rust-touching or UI change against a real running TUICommander
-  debug instance (make dev) — safely, without disturbing Boss's orchestrator
+  instance (make agent-test) — safely, without disturbing Boss's orchestrator
   instance or real repos/sessions. Use whenever a change needs "does this
   actually work end-to-end" proof beyond unit tests: a new config field, a new
   HTTP/IPC command, a UI toggle, a git-state detector, anything that only a
@@ -10,73 +10,54 @@ description: >
   preferring HTTP-API checks over UI clicks, and the click discipline needed
   when a UI check is unavoidable.
 keywords:
-  - make dev
+  - make agent-test
   - debug instance
   - live verification
   - playwright
   - agent-browser
-  - port 9877
+  - port 19876
   - curl HTTP API
 ---
 
 # Live-Verify Against a Debug Instance
 
 Unit tests prove the logic is correct in isolation. This skill is for the separate question —
-does it actually work when a real `make dev` build runs it — without risking Boss's live
+does it actually work when a real running build runs it — without risking Boss's live
 orchestrator instance, real repos, or real terminal sessions. Two incidents motivated writing
 this down: a blind Playwright text-selector opened a real "Rename Branch" dialog on a live
 worktree, and a blind `input` selector typed a scratch path into a real terminal's shell prompt.
 Neither caused lasting damage, but both were avoidable — see AGENTS.md's "Web-UI testing with
 agent-browser" section for the click-discipline rule this skill's UI-checking step follows.
 
-## 1. Start the debug instance
+## 1. Start the isolated instance
 
-The orchestrator (your own embedded instance) holds port 9876. Never touch it. Bring up a
-**second, debug** instance instead:
-
-```bash
-lsof -iTCP:9876 -sTCP:LISTEN -Pn   # confirm the orchestrator holds 9876
-lsof -iTCP:9877 -sTCP:LISTEN -Pn   # confirm 9877 is free
-
-# Log under $TMPDIR (or your session scratchpad), never a literal /tmp.
-nohup make dev > "${TMPDIR:-/tmp}/tuic-dev-verify.log" 2>&1 &
-disown
-```
-
-Poll for the port instead of a fixed sleep:
+The orchestrator (your own embedded instance) holds port 9876. Never touch it. From a **linked
+worktree**, start the isolated agent-test instance (port 19876; see
+`docs/guides/development-setup.md` → "Isolated agent desktop checks"). Do not use `make dev`,
+`make test` or the daily executable:
 
 ```bash
-for i in $(seq 1 60); do
-  lsof -iTCP:9877 -sTCP:LISTEN -Pn >/dev/null 2>&1 && { echo "up after ${i}s"; break; }
-  sleep 2
-done
+make agent-test AGENT_TEST_DRY_RUN=1   # check the plan first
+make agent-test
 ```
 
-Immediately record the exact PIDs you'll need to kill later — `make dev` spawns four processes
-(`target/debug/tuicommander`, `tauri.js dev --no-watch`, `vite.js`, `tsc --noWatch`):
-
-```bash
-ps aux | grep -E "target/debug/tuicommander|tauri.js dev|vite.js|tsc --noEmit" | grep -v grep
-```
-
-**Never use a broad `pkill` pattern** (e.g. `pkill -f tuicommander`) — it can match the
-orchestrator's release binary too and disconnect your own MCP session. Kill only the exact PIDs
-you recorded.
+It disables global shortcuts, microphone/dictation, Telegram and the updater, so those cannot be
+verified this way.
 
 ## 2. Prefer the HTTP API over clicking the UI
 
 Most things worth verifying — a config field round-trip, a new command's response shape, a
 detection function's output against real git state — can be checked with `curl` against the
-debug instance's own HTTP API (`https://127.0.0.1:9877/...`, self-signed cert: `curl -sk`), with
+debug instance's own HTTP API (`https://127.0.0.1:19876/...`, self-signed cert: `curl -sk`), with
 zero UI-interaction risk. Check `docs/api/http-api.md` / `docs/api/tauri-commands.md` for the
 route. Two examples from real use:
 
 ```bash
 # Config round-trip
-curl -sk https://127.0.0.1:9877/config | python3 -m json.tool
+curl -sk https://127.0.0.1:19876/config | python3 -m json.tool
 
 # A git-state detector, against a scratch repo you created (never a real one)
-curl -sk --get "https://127.0.0.1:9877/repo/structure" --data-urlencode "path=$SCRATCH_REPO"
+curl -sk --get "https://127.0.0.1:19876/repo/structure" --data-urlencode "path=$SCRATCH_REPO"
 ```
 
 Build the scratch state with plain `git` commands in a throwaway directory (e.g. under your
@@ -89,9 +70,9 @@ can't confirm it — move to step 3.
 **A fresh `TUIC_APP_INSTANCE=<id>` debug instance's HTTP server defaults to disabled.** Launching
 via a named instance ID (for real config isolation — see AGENTS.md's isolation caveat) gives that
 instance its own `config.json` under `instances/<id>/`, and `services.server.enabled` starts
-`false` in it. `curl localhost:9877` (or whatever port it retries to) gets nothing until you edit
+`false` in it. `curl localhost:19876` (or whatever port it retries to) gets nothing until you edit
 that instance's own `config.json` to set `services.server.enabled: true` (and pin an explicit
-`port` to avoid 9876→9877→9878 retry ambiguity), then restart the instance. This is easy to
+`port` to avoid 9876→19876→9878 retry ambiguity), then restart the instance. This is easy to
 mistake for the instance failing to start at all — check that config file before assuming a
 startup failure. (Confirmed twice in real use, 2026-09-21.)
 
@@ -100,7 +81,7 @@ startup failure. (Confirmed twice in real use, 2026-09-21.)
 If the change is pure frontend state (a SolidJS store, no Rust/IPC involvement at all — e.g.
 `globalWorkspaceStore`), HTTP alone proves nothing, and you don't need to fall back to blind UI
 clicking either. Load the debug instance's own frontend in `agent-browser`
-(`open https://127.0.0.1:9877/` — same self-signed-cert handling as curl, use
+(`open https://127.0.0.1:19876/` — same self-signed-cert handling as curl, use
 `--ignore-https-errors` / `AGENT_BROWSER_IGNORE_HTTPS_ERRORS=true`) and call
 `window.__TUIC__.store('<name>')` / `.terminals()` etc. via `agent-browser eval "..."` exactly like
 MCP `debug invoke_js` does against the orchestrator — it's the same debug registry, just reached
@@ -151,10 +132,8 @@ AGENTS.md's Visual section.
 ## 4. Clean up before stopping
 
 - **Config**: if you changed any setting for testing, restore it via the HTTP API before
-  stopping. `make dev` already runs on its own per-checkout `instances/tuic-<dir>/` config, but
-  that instance is reused by every later `make dev` from the same checkout, and a run with an
-  explicit empty `TUIC_APP_INSTANCE=` shares Boss's real `config.json`/`repositories.json`
-  (AGENTS.md's isolation caveat). `PUT /config` with the original values, then `GET /config` to
+  stopping. `make agent-test` runs on its own `agent-test` instance config, which later runs reuse.
+  `PUT /config` with the original values, then `GET /config` to
   confirm.
 - **Repos**: don't leave a scratch repo registered in the app (`GET /config/repositories`);
   don't touch or add terminals in Boss's real repos. Removing it via the UI/HTTP requires
@@ -167,11 +146,9 @@ AGENTS.md's Visual section.
 
 ## 5. Stop the instance
 
-Kill the exact PIDs recorded in step 1, never a pattern match:
-
 ```bash
-kill <tuicommander_pid> <tsc_pid> <vite_pid> <tauri_pid>
-sleep 2
-ps aux | grep -E "<pids>" | grep -v grep     # confirm gone
-ps aux | grep -i tuicommander | grep -v grep # confirm the orchestrator is still there, untouched
+make agent-test-stop
+lsof -iTCP:19876 -sTCP:LISTEN -Pn    # confirm gone
 ```
+
+Never use a broad `pkill` pattern: it can match the orchestrator's release binary.

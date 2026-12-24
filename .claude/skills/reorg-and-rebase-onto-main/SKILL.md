@@ -49,7 +49,7 @@ Tooling, all in this skill's directory:
 | `scripts/plan.py` | Planner and writer: places each commit with `git merge-tree` proofs, writes commits with `git commit-tree`, writes `blocks.md`. |
 | `scripts/classify.py` | Group mapping tables (`GROUPS`, `SCOPE`, `SUBJECT_OVERRIDES`, `PATHS`) and a preview CLI. |
 | `tests/` | pytest + bats suite, runner `tests/run.sh` (see "Running the tests"). |
-| `/Users/jklap/src/tuicommander/.claude/wip.conf` | Shared config (also read by `commit-to-wip`). |
+| `.claude/wip.conf` (main checkout) | Shared config (also read by `commit-to-wip`). |
 
 ## When to use this vs plain `rebase-onto-main`
 
