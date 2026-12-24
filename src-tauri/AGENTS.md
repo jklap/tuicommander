@@ -248,8 +248,8 @@ Vitest's leak detector can mark a test FILE as failed (`Test Files 1 failed | ..
 individual test passes (`Tests  N passed (N)`). That fails the whole `vitest` step, and so all of
 `make check`. Before treating such a failure as a regression, run `pnpm exec vitest run` directly and
 check whether the `Tests` line shows 0 real failures. `./scripts/check-gate.sh` (or `make
-check-gate`) detects and calls this out automatically. (`ChangelogModal.test.tsx`, the usual
-offender, was deleted by main in 2.1.6.)
+check-gate`) detects and calls this out automatically. The usual offender is
+`ChangelogModal.test.tsx`; main deleted it in 2.1.6, this branch restored it.
 
 **Audio-device-enumeration tests can stall behind an un-granted macOS permission prompt — not
 a code bug.** Found 2026-09-30 (pre-rebase `wip` branch) running the full gate after an unrelated

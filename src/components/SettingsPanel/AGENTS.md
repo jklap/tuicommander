@@ -34,9 +34,8 @@ order), fails on any difference, checks `TAB_SOURCES` against the pages
 `SettingsPanel` actually renders, and pins the per-page count of unindexable
 (dynamic/orphan) labels in `UNINDEXABLE` so a new one is loud. After touching any
 tab file, run it; regenerate the literal from the extractor rather than editing it
-by hand. The search/scroll behavior itself has no
-component test since main deleted `settingsSearch.test.tsx` and
-`settingsPanelSearch.test.tsx` in 2.1.6.
+by hand. The search/scroll behavior itself is covered by `settingsSearch.test.tsx` and
+`settingsPanelSearch.test.tsx`, which main deleted in 2.1.6 and this branch restored.
 
 **`extractTab` reads only the files `TAB_SOURCES` lists for a page — it never follows
 imports — and it only recognizes a literal `<h3>` as a section heading (settings are `<label>`
