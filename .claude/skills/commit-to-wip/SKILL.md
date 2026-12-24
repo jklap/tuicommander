@@ -38,7 +38,7 @@ Tooling, in this skill's directory:
 |---|---|
 | `scripts/wip-commit.sh` | `check`, `suggest-fixup`, `land`, `help`. Read-only except `land`. |
 | `tests/` | bats suite, runner `tests/run.sh`. |
-| `/Users/jklap/src/tuicommander/.claude/wip.conf` | Shared config with `reorg-and-rebase-onto-main`. In a linked worktree the script falls back to the main worktree's copy, since `wip.conf` is untracked. |
+| `.claude/wip.conf` (main checkout) | Shared config with `reorg-and-rebase-onto-main`. In a linked worktree the script falls back to the main worktree's copy, since `wip.conf` is untracked. |
 
 Config (each also an env var): `WIP_BRANCH`, `WIP_UPSTREAM`, `WIP_LEDGERS`, `WIP_PERSONAL_PATHS`,
 `WIP_PERSONAL_RE` from `wip.conf`, plus `WIP_LEDGERS_RE` (ledgers subject, default
@@ -85,6 +85,10 @@ skill.
 5. **A genuinely new feature** whose group is ambiguous can pin it with a trailer:
    `git commit -m "feat(...): ..." -m "Squash-Group: worktree"`. The re-org honours it first.
 6. No merge commits, no empty commits. `check` errors on both.
+7. **Anything not meant for upstream**, including an override of main's behaviour, goes in its own
+   `<type>(wip-only): ...` commit with `Upstream: no - <reason>` and `Squash-Group: wip-only`
+   trailers. Never `--fixup` it into a feature commit. See "Wip-only commits" in
+   `rebase-onto-main`.
 
 ## Checking
 
@@ -179,7 +183,7 @@ fixups or commits above the personal commit, a pile of `misc`, or before rebasin
 ## Running the tests
 
 ```bash
-cd /Users/jklap/src/tuicommander
+cd "$(git rev-parse --show-toplevel)"
 scripts/with-test-tmp.sh bats .claude/skills/commit-to-wip/tests   # or tests/run.sh
 shellcheck .claude/skills/commit-to-wip/scripts/wip-commit.sh .claude/skills/commit-to-wip/tests/run.sh
 ```

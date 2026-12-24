@@ -55,6 +55,7 @@ GROUPS = OrderedDict([
     ("misc",           ("chore: unclassified commits", 23)),
     ("scrubbed",       ("docs(scrubbed): files main deleted upstream; drop this commit when rebasing", 94)),
     ("generated",      ("chore(regen): generated files, regenerate after the rebase", 95)),
+    ("wip-only",       ("chore(wip-only): overrides of main and other changes not for upstream", 93)),
     ("internal",       ("docs(internal): AGENTS.md and CLAUDE.md, kept on wip only", 96)),
     ("ledgers",        ("docs(ledgers): wip entries for CHANGELOG, SPEC, todo, FEATURES and .gitignore", 98)),
     ("personal",       ("personal scripts", 99)),
