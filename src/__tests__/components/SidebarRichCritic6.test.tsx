@@ -122,6 +122,7 @@ vi.mock("../../stores/terminals", async () => {
 				),
 			getSubAgentTag: mockGetSubAgentTag,
 			isBusy: vi.fn(() => false),
+			isWorking: vi.fn(() => false),
 			onRemove: vi.fn(() => () => {}),
 			state: { activeId: null as string | null },
 		},

@@ -134,23 +134,17 @@ it.each([800, 640])("repaints retained terminal text on show before a fresh fram
 		const layers = [...view.container.querySelectorAll("canvas")];
 		const dimensions = () => layers.map(({ width, height }) => [width, height]);
 		const initial = dimensions();
-		expect(initial).toHaveLength(3);
+		// Overscan, base, wip's three image/split-compositing layers, overlay.
+		expect(initial).toHaveLength(6);
+		const released = initial.map(() => [1, 1]);
 		expect(initial.every(([w, h]) => w > 1 && h > 1)).toBe(true);
 		// A queued resize can run after hide while an offscreen pane still has a layout box.
 		vi.useFakeTimers();
 		notifyResize();
 		notifyVisibility(false);
-		expect(dimensions()).toEqual([
-			[1, 1],
-			[1, 1],
-			[1, 1],
-		]);
+		expect(dimensions()).toEqual(released);
 		vi.advanceTimersByTime(100);
-		expect(dimensions()).toEqual([
-			[1, 1],
-			[1, 1],
-			[1, 1],
-		]);
+		expect(dimensions()).toEqual(released);
 		vi.useRealTimers();
 		// A hidden output must not corrupt the last painted viewport. It will be
 		// authoritative only when delivered again after the show frame request.
@@ -158,7 +152,10 @@ it.each([800, 640])("repaints retained terminal text on show before a fresh fram
 		for (const output of canvases.values()) output.text.length = 0;
 		boxWidth = width;
 		notifyVisibility(true);
-		const [[overscanWidth, overscanHeight], [baseWidth, baseHeight], overlay] = dimensions();
+		const shown = dimensions();
+		const [[overscanWidth, overscanHeight], [baseWidth, baseHeight]] = shown;
+		const overlay = shown.at(-1);
+		expect(shown.slice(2, -1)).toEqual([0, 0, 0].map(() => [baseWidth, baseHeight]));
 		expect(baseWidth).toBeGreaterThan(1);
 		expect(baseHeight).toBeGreaterThan(1);
 		expect([overscanWidth, overlay]).toEqual([baseWidth, [baseWidth, baseHeight]]);

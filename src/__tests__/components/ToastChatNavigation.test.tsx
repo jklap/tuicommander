@@ -128,7 +128,12 @@ function report(sessionId: string) {
 	});
 }
 async function sendFromVisibleChat(container: HTMLElement) {
-	await waitFor(() => expect(container.querySelector(".terminal-pane.active .cm-editor")).not.toBeNull());
+	// The Chat composer is a lazy ComposePanel chunk (CodeMirror). The first test in a
+	// parallel run pays its cold import, which exceeds waitFor's 1 s default (fails on main
+	// too under load); the timeout only bounds that load, not the behaviour under test.
+	await waitFor(() => expect(container.querySelector(".terminal-pane.active .cm-editor")).not.toBeNull(), {
+		timeout: 10_000,
+	});
 	const pane = container.querySelector<HTMLElement>(".terminal-pane.active")!;
 	await waitFor(() => expect(pane.textContent).toContain("Conversation session-B"));
 	expect(pane.textContent).not.toContain("Conversation session-A");

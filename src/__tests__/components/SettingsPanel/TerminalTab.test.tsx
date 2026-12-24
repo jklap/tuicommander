@@ -1,5 +1,7 @@
 import { cleanup, fireEvent, render } from "@solidjs/testing-library";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { resetPlatformCache } from "../../../platform";
+import { settingControl } from "../../helpers/settingControl";
 
 // Story 858: Shell, the terminal theme/font/cursor fields and the terminal
 // display/power-management toggles moved off GeneralTab/AppearanceTab onto a
@@ -7,10 +9,18 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 // on the new page, gone from the old ones — and that the fields that moved
 // still round-trip through the exact config key they always used.
 
+const { mockWriteClipboard } = vi.hoisted(() => ({
+	mockWriteClipboard: vi.fn().mockResolvedValue(undefined),
+}));
+
+vi.mock("../../../utils/clipboard", () => ({ writeClipboard: mockWriteClipboard }));
+
 import { AppearanceTab } from "../../../components/SettingsPanel/tabs/AppearanceTab";
 import { GeneralTab } from "../../../components/SettingsPanel/tabs/GeneralTab";
 import { TerminalTab } from "../../../components/SettingsPanel/tabs/TerminalTab";
 import { settingsStore } from "../../../stores/settings";
+import { settingsExpertStore } from "../../../stores/settingsExpert";
+import { loadThemes } from "../../../themes";
 import { recordedConfig } from "../../fixtures/recordedConfig";
 import { mockInvoke, registerTauriCommand, registerVoidTauriCommands } from "../../mocks/tauri";
 
@@ -87,5 +97,424 @@ describe("TerminalTab placement", () => {
 		expect(savedConfigs()).toHaveLength(1);
 		expect(savedConfigs()[0].shell).toBe("/bin/zsh");
 		expect(settingsStore.state.shell).toBe("/bin/zsh");
+	});
+
+	it("shows the link activation select with the current value and its three options", async () => {
+		await settingsStore.hydrate();
+		const { container } = render(() => <TerminalTab />);
+		const selects = Array.from(container.querySelectorAll("select")) as HTMLSelectElement[];
+		const linkSelect = selects.find((s) => Array.from(s.options).some((o) => o.value === "modifier"))!;
+		expect(linkSelect.value).toBe("click");
+		expect(Array.from(linkSelect.options).map((o) => o.value)).toEqual(["click", "modifier", "never"]);
+	});
+
+	it("persists a link activation change under terminal_link_activation", async () => {
+		vi.useFakeTimers();
+		await settingsStore.hydrate();
+		const { container } = render(() => <TerminalTab />);
+		mockInvoke.mockClear();
+		const selects = Array.from(container.querySelectorAll("select")) as HTMLSelectElement[];
+		const linkSelect = selects.find((s) => Array.from(s.options).some((o) => o.value === "modifier"))!;
+		fireEvent.change(linkSelect, { target: { value: "modifier" } });
+		await vi.advanceTimersByTimeAsync(600);
+
+		expect(settingsStore.state.linkActivation).toBe("modifier");
+		expect(savedConfigs()).toHaveLength(1);
+		expect(savedConfigs()[0].terminal_link_activation).toBe("modifier");
+	});
+
+	function timestampModeSelect(container: HTMLElement): HTMLSelectElement {
+		const selects = Array.from(container.querySelectorAll("select")) as HTMLSelectElement[];
+		const select = selects.find((s) => Array.from(s.options).some((o) => o.value === "always"));
+		if (!select) throw new Error("block timestamp mode select not found");
+		return select;
+	}
+
+	it("shows the block timestamp mode select with the migrated value and its three options", async () => {
+		registerTauriCommand("load_config", () =>
+			recordedConfig({ show_block_timestamps: false, block_timestamp_mode: null }),
+		);
+		await settingsStore.hydrate();
+		const { container } = render(() => <TerminalTab />);
+		const modeSelect = timestampModeSelect(container);
+		expect(modeSelect.value).toBe("off");
+		// SettingSelect lists an enum setting's options in its catalogue schema order.
+		expect(Array.from(modeSelect.options).map((o) => o.value)).toEqual(["off", "always", "modifier"]);
+	});
+
+	it("persists a block timestamp mode change under block_timestamp_mode", async () => {
+		vi.useFakeTimers();
+		await settingsStore.hydrate();
+		const { container } = render(() => <TerminalTab />);
+		mockInvoke.mockClear();
+		fireEvent.change(timestampModeSelect(container), { target: { value: "always" } });
+		await vi.advanceTimersByTimeAsync(600);
+
+		expect(settingsStore.state.blockTimestampMode).toBe("always");
+		expect(savedConfigs().at(-1)?.block_timestamp_mode).toBe("always");
+	});
+
+	describe("shell integration snippets", () => {
+		it("shows the bash and fish snippets", async () => {
+			await settingsStore.hydrate();
+			const { container } = render(() => <TerminalTab />);
+			expect(headingExists(container, "Shell Integration")).toBe(true);
+			expect(container.textContent).toContain('[ -n "$TUIC_SHELL_INTEGRATION" ] && source "$TUIC_SHELL_INTEGRATION"');
+			expect(container.textContent).toContain("if set -q TUIC_SHELL_INTEGRATION; source $TUIC_SHELL_INTEGRATION; end");
+		});
+
+		it("copies the bash snippet and shows 'Copied!' feedback", async () => {
+			await settingsStore.hydrate();
+			const { getAllByText, findByText, unmount } = render(() => <TerminalTab />);
+			fireEvent.click(getAllByText("Copy")[0]);
+			expect(mockWriteClipboard).toHaveBeenCalledWith(
+				'[ -n "$TUIC_SHELL_INTEGRATION" ] && source "$TUIC_SHELL_INTEGRATION"',
+			);
+			await findByText("Copied!");
+			// The "Copied!" reset is a real setTimeout(2000) — unmount (which runs the
+			// component's onCleanup) rather than let it dangle past the test.
+			unmount();
+		});
+
+		it("copies the fish snippet independently of the bash one", async () => {
+			await settingsStore.hydrate();
+			const { getAllByText, findAllByText, unmount } = render(() => <TerminalTab />);
+			fireEvent.click(getAllByText("Copy")[1]);
+			expect(mockWriteClipboard).toHaveBeenCalledWith(
+				"if set -q TUIC_SHELL_INTEGRATION; source $TUIC_SHELL_INTEGRATION; end",
+			);
+			const copiedLabels = await findAllByText("Copied!");
+			expect(copiedLabels).toHaveLength(1);
+			unmount();
+		});
+	});
+
+	function toggleByLabel(container: HTMLElement, label: string): HTMLInputElement {
+		const span = Array.from(container.querySelectorAll("span")).find((el) => el.textContent === label);
+		const input = span?.parentElement?.querySelector("input[type=checkbox]");
+		if (!input) throw new Error(`toggle "${label}" not found`);
+		return input as HTMLInputElement;
+	}
+
+	it("renders the Session Restore section with its toggles, slider and clear button", async () => {
+		await settingsStore.hydrate();
+		const { container } = render(() => <TerminalTab />);
+
+		expect(headingExists(container, "Session Restore")).toBe(true);
+		expect(toggleByLabel(container, "Restore open terminals on launch").checked).toBe(true);
+		expect(toggleByLabel(container, "Save terminal scrollback").checked).toBe(false);
+		expect(labelExists(container, "Scrollback lines to save")).toBe(true);
+		expect(container.textContent).toContain("Clear saved scrollback");
+	});
+
+	it("persists the session-restore toggles under restore_shell_terminals / restore_scrollback", async () => {
+		vi.useFakeTimers();
+		await settingsStore.hydrate();
+		const { container } = render(() => <TerminalTab />);
+		mockInvoke.mockClear();
+
+		fireEvent.change(toggleByLabel(container, "Restore open terminals on launch"), { target: { checked: false } });
+		fireEvent.change(toggleByLabel(container, "Save terminal scrollback"), { target: { checked: true } });
+		await vi.advanceTimersByTimeAsync(600);
+
+		expect(settingsStore.state.restoreShellTerminals).toBe(false);
+		expect(settingsStore.state.restoreScrollback).toBe(true);
+		const last = savedConfigs().at(-1);
+		expect(last?.restore_shell_terminals).toBe(false);
+		expect(last?.restore_scrollback).toBe(true);
+	});
+
+	it("invokes clear_saved_scrollback from the Clear saved scrollback button", async () => {
+		await settingsStore.hydrate();
+		const { container } = render(() => <TerminalTab />);
+		const button = Array.from(container.querySelectorAll("button")).find(
+			(el) => el.textContent === "Clear saved scrollback",
+		);
+		if (!button) throw new Error("Clear saved scrollback button not found");
+		fireEvent.click(button);
+
+		expect(mockInvoke).toHaveBeenCalledWith("clear_saved_scrollback", {});
+	});
+
+	it("persists the OSC 1337 focus/attention toggle under osc1337_focus_attention", async () => {
+		vi.useFakeTimers();
+		registerTauriCommand("load_config", () => recordedConfig({ osc1337_focus_attention: false }));
+		await settingsStore.hydrate();
+		const { container } = render(() => <TerminalTab />);
+		const toggle = toggleByLabel(container, "Allow terminal focus/attention requests");
+		expect(toggle.checked).toBe(false);
+		mockInvoke.mockClear();
+
+		fireEvent.change(toggle, { target: { checked: true } });
+		await vi.advanceTimersByTimeAsync(600);
+
+		expect(settingsStore.state.osc1337FocusAttention).toBe(true);
+		expect(savedConfigs().at(-1)?.osc1337_focus_attention).toBe(true);
+	});
+
+	// Dropped-items-review #51: wip's mock-based "calls setX when its control
+	// changes" tests, re-done in this file's real-store style — change the
+	// control, then assert the persisted config key.
+	it("persists the Copy on select toggle under copy_on_select", async () => {
+		vi.useFakeTimers();
+		registerTauriCommand("load_config", () => recordedConfig({ copy_on_select: false }));
+		await settingsStore.hydrate();
+		const { container } = render(() => <TerminalTab />);
+		const toggle = settingControl(container, "app.copy_on_select");
+		expect(toggle.checked).toBe(false);
+		mockInvoke.mockClear();
+
+		fireEvent.change(toggle, { target: { checked: true } });
+		await vi.advanceTimersByTimeAsync(600);
+
+		expect(settingsStore.state.copyOnSelect).toBe(true);
+		expect(savedConfigs().at(-1)?.copy_on_select).toBe(true);
+	});
+
+	it("persists the OSC 52 clipboard toggle under osc52_clipboard", async () => {
+		vi.useFakeTimers();
+		registerTauriCommand("load_config", () => recordedConfig({ osc52_clipboard: false }));
+		await settingsStore.hydrate();
+		const { container } = render(() => <TerminalTab />);
+		const toggle = settingControl(container, "app.osc52_clipboard");
+		expect(toggle.checked).toBe(false);
+		mockInvoke.mockClear();
+
+		fireEvent.change(toggle, { target: { checked: true } });
+		await vi.advanceTimersByTimeAsync(600);
+
+		expect(settingsStore.state.osc52Clipboard).toBe(true);
+		expect(savedConfigs().at(-1)?.osc52_clipboard).toBe(true);
+	});
+
+	// Dropped-items-review #53: wip's AppearanceTab "calls setTheme when the
+	// theme select changes", re-pointed at the tab the select moved to (Story 858).
+	it("persists the Terminal Theme select under theme", async () => {
+		vi.useFakeTimers();
+		const theme = (key: string) => ({
+			key,
+			name: key,
+			terminal: { background: "#000000", foreground: "#ffffff", cursor: "#ffffff", ansi: [] },
+			app_chrome: {},
+		});
+		registerTauriCommand("list_themes", () => [theme("commander"), theme("nord")]);
+		await loadThemes();
+		await settingsStore.hydrate();
+		const { container } = render(() => <TerminalTab />);
+		const select = settingControl<HTMLSelectElement>(container, "app.theme");
+		const other = Array.from(select.options).find((o) => o.value !== select.value)?.value;
+		if (!other) throw new Error("Terminal Theme select offers a single theme");
+		mockInvoke.mockClear();
+
+		fireEvent.change(select, { target: { value: other } });
+		await vi.advanceTimersByTimeAsync(600);
+
+		expect(settingsStore.state.theme).toBe(other);
+		expect(savedConfigs().at(-1)?.theme).toBe(other);
+	});
+
+	it("persists the Cursor Style select under cursor_style", async () => {
+		vi.useFakeTimers();
+		registerTauriCommand("load_config", () => recordedConfig({ cursor_style: "bar" }));
+		await settingsStore.hydrate();
+		const { container } = render(() => <TerminalTab />);
+		const select = settingControl<HTMLSelectElement>(container, "app.cursor_style");
+		expect(select.value).toBe("bar");
+		mockInvoke.mockClear();
+
+		fireEvent.change(select, { target: { value: "underline" } });
+		await vi.advanceTimersByTimeAsync(600);
+
+		expect(settingsStore.state.cursorStyle).toBe("underline");
+		expect(savedConfigs().at(-1)?.cursor_style).toBe("underline");
+	});
+
+	describe("modifier-symbol-dependent label/hint text", () => {
+		const originalPlatform = Object.getOwnPropertyDescriptor(navigator, "platform");
+
+		afterEach(() => {
+			if (originalPlatform) Object.defineProperty(navigator, "platform", originalPlatform);
+			resetPlatformCache();
+		});
+
+		function setPlatform(value: string) {
+			Object.defineProperty(navigator, "platform", { value, configurable: true });
+			// The component reads isMacOS(), which memoizes detectPlatform() —
+			// without this, whichever platform an earlier test in this file (or an
+			// earlier file in the same worker) set first sticks for every render.
+			resetPlatformCache();
+		}
+
+		it("labels the modifier option ⌘Click and says Cmd in the hint on macOS", () => {
+			setPlatform("MacIntel");
+			const { container, getByText } = render(() => <TerminalTab />);
+			const selects = Array.from(container.querySelectorAll("select")) as HTMLSelectElement[];
+			const linkSelect = selects.find((s) => Array.from(s.options).some((o) => o.value === "modifier"))!;
+			const modifierOption = Array.from(linkSelect.options).find((o) => o.value === "modifier")!;
+
+			expect(modifierOption.textContent).toBe("⌘Click");
+			expect(getByText(/only while Cmd is held/)).toBeTruthy();
+		});
+
+		it("labels the modifier option Ctrl+Click and says Ctrl in the hint off macOS", () => {
+			setPlatform("Win32");
+			const { container, getByText } = render(() => <TerminalTab />);
+			const selects = Array.from(container.querySelectorAll("select")) as HTMLSelectElement[];
+			const linkSelect = selects.find((s) => Array.from(s.options).some((o) => o.value === "modifier"))!;
+			const modifierOption = Array.from(linkSelect.options).find((o) => o.value === "modifier")!;
+
+			expect(modifierOption.textContent).toBe("Ctrl+Click");
+			expect(getByText(/only while Ctrl is held/)).toBeTruthy();
+		});
+	});
+
+	describe("modifier-symbol-dependent label/hint text", () => {
+		const originalPlatform = Object.getOwnPropertyDescriptor(navigator, "platform");
+
+		afterEach(() => {
+			if (originalPlatform) Object.defineProperty(navigator, "platform", originalPlatform);
+			resetPlatformCache();
+		});
+
+		function setPlatform(value: string) {
+			Object.defineProperty(navigator, "platform", { value, configurable: true });
+			// The component reads isMacOS(), which memoizes detectPlatform() —
+			// without this, whichever platform an earlier test in this file (or an
+			// earlier file in the same worker) set first sticks for every render.
+			resetPlatformCache();
+		}
+
+		it("labels the modifier option ⌘Click and says Cmd in the hint on macOS", async () => {
+			setPlatform("MacIntel");
+			await settingsStore.hydrate();
+			const { container, getByText } = render(() => <TerminalTab />);
+			const selects = Array.from(container.querySelectorAll("select")) as HTMLSelectElement[];
+			const linkSelect = selects.find((s) => Array.from(s.options).some((o) => o.value === "modifier"))!;
+			const modifierOption = Array.from(linkSelect.options).find((o) => o.value === "modifier")!;
+
+			expect(modifierOption.textContent).toBe("⌘Click");
+			expect(getByText(/only while Cmd is held/)).toBeTruthy();
+		});
+
+		it("labels the modifier option Ctrl+Click and says Ctrl in the hint off macOS", async () => {
+			setPlatform("Win32");
+			await settingsStore.hydrate();
+			const { container, getByText } = render(() => <TerminalTab />);
+			const selects = Array.from(container.querySelectorAll("select")) as HTMLSelectElement[];
+			const linkSelect = selects.find((s) => Array.from(s.options).some((o) => o.value === "modifier"))!;
+			const modifierOption = Array.from(linkSelect.options).find((o) => o.value === "modifier")!;
+
+			expect(modifierOption.textContent).toBe("Ctrl+Click");
+			expect(getByText(/only while Ctrl is held/)).toBeTruthy();
+		});
+	});
+
+	describe("Custom Environment Variables", () => {
+		let setCustomPtyEnv: ReturnType<typeof vi.spyOn>;
+
+		beforeEach(async () => {
+			registerTauriCommand("load_config", () =>
+				recordedConfig({ custom_pty_env: [{ key: "EXISTING_VAR", value: "existing-value" }] }),
+			);
+			await settingsStore.hydrate();
+			setCustomPtyEnv = vi.spyOn(settingsStore, "setCustomPtyEnv").mockImplementation(() => {});
+		});
+
+		afterEach(() => {
+			setCustomPtyEnv.mockRestore();
+		});
+
+		it("renders the existing entry as a KEY = value row", () => {
+			const { getByText } = render(() => <TerminalTab />);
+			expect(getByText("EXISTING_VAR")).toBeTruthy();
+			expect(getByText("existing-value")).toBeTruthy();
+		});
+
+		it("adding a valid KEY=value pair calls setCustomPtyEnv with the appended list", () => {
+			const { getByPlaceholderText, getByText } = render(() => <TerminalTab />);
+			fireEvent.input(getByPlaceholderText("KEY") as HTMLInputElement, { target: { value: "NEW_VAR" } });
+			fireEvent.input(getByPlaceholderText("value") as HTMLInputElement, { target: { value: "new-value" } });
+			fireEvent.click(getByText("Add"));
+
+			expect(setCustomPtyEnv).toHaveBeenCalledWith([
+				{ key: "EXISTING_VAR", value: "existing-value" },
+				{ key: "NEW_VAR", value: "new-value" },
+			]);
+		});
+
+		it("removing an entry calls setCustomPtyEnv with the list minus that entry", () => {
+			const { getByText } = render(() => <TerminalTab />);
+			fireEvent.click(getByText("Remove"));
+			expect(setCustomPtyEnv).toHaveBeenCalledWith([]);
+		});
+
+		it("refuses a malformed key with a visible error and does not call setCustomPtyEnv", () => {
+			const { getByPlaceholderText, getByText, queryByText } = render(() => <TerminalTab />);
+			fireEvent.input(getByPlaceholderText("KEY") as HTMLInputElement, { target: { value: "1BAD" } });
+			fireEvent.click(getByText("Add"));
+
+			expect(setCustomPtyEnv).not.toHaveBeenCalled();
+			expect(queryByText(/Must start with a letter or underscore/)).not.toBeNull();
+		});
+
+		it("refuses a duplicate key with a visible error", () => {
+			const { getByPlaceholderText, getByText, queryByText } = render(() => <TerminalTab />);
+			fireEvent.input(getByPlaceholderText("KEY") as HTMLInputElement, { target: { value: "EXISTING_VAR" } });
+			fireEvent.click(getByText("Add"));
+
+			expect(setCustomPtyEnv).not.toHaveBeenCalled();
+			expect(queryByText(/already in the list/)).not.toBeNull();
+		});
+
+		it("refuses a case-variant duplicate key (Windows env vars collide case-insensitively)", () => {
+			const { getByPlaceholderText, getByText, queryByText } = render(() => <TerminalTab />);
+			fireEvent.input(getByPlaceholderText("KEY") as HTMLInputElement, { target: { value: "existing_var" } });
+			fireEvent.click(getByText("Add"));
+
+			expect(setCustomPtyEnv).not.toHaveBeenCalled();
+			expect(queryByText(/already in the list/)).not.toBeNull();
+		});
+
+		it("refuses a reserved key (TUIC_*, ZDOTDIR, LD_*/DYLD_*) with a visible error", () => {
+			for (const key of ["TUIC_SESSION", "zdotdir", "LD_PRELOAD", "DYLD_INSERT_LIBRARIES"]) {
+				const { getByPlaceholderText, getByText, queryByText, unmount } = render(() => <TerminalTab />);
+				fireEvent.input(getByPlaceholderText("KEY") as HTMLInputElement, { target: { value: key } });
+				fireEvent.click(getByText("Add"));
+				expect(setCustomPtyEnv).not.toHaveBeenCalled();
+				expect(queryByText(/^Reserved:/)).not.toBeNull();
+				unmount();
+			}
+		});
+
+		it("disables Add while the key field is blank", () => {
+			const { getByPlaceholderText, getByText } = render(() => <TerminalTab />);
+			const addButton = getByText("Add") as HTMLButtonElement;
+			expect(addButton.disabled).toBe(true);
+
+			fireEvent.input(getByPlaceholderText("KEY") as HTMLInputElement, { target: { value: "X" } });
+			expect(addButton.disabled).toBe(false);
+		});
+	});
+});
+
+describe("Custom Environment Variables is an expert setting", () => {
+	afterEach(() => {
+		settingsExpertStore._resetForTests();
+		cleanup();
+	});
+
+	it("is hidden in basic mode while the list is empty, shown once it has an entry", async () => {
+		registerTauriCommand("get_config_defaults", () => ({ app: { custom_pty_env: [] } }));
+		registerTauriCommand("load_config", () => recordedConfig({ custom_pty_env: [] }));
+		await settingsStore.hydrate();
+		await settingsExpertStore.open();
+		const empty = render(() => <TerminalTab />);
+		expect(headingExists(empty.container, "Custom Environment Variables")).toBe(false);
+		empty.unmount();
+
+		registerTauriCommand("load_config", () => recordedConfig({ custom_pty_env: [{ key: "FOO", value: "1" }] }));
+		await settingsStore.hydrate();
+		const used = render(() => <TerminalTab />);
+		expect(headingExists(used.container, "Custom Environment Variables")).toBe(true);
 	});
 });

@@ -1,9 +1,9 @@
 import { fireEvent, render } from "@solidjs/testing-library";
 import { createSignal, Show } from "solid-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import "../mocks/tauri";
 import type { BranchPrStatus, GitHubIssue } from "../../types";
 import { selectMenuItem } from "../helpers/panelToolbarMenu";
+import { mockInvoke } from "../mocks/tauri";
 
 const ISSUES: GitHubIssue[] = [
 	{ number: 11, title: "First issue", state: "OPEN", author: "a", url: "", labels: [], comments_count: 0 },
@@ -336,5 +336,72 @@ describe("GitHubPanel outside dismissal", () => {
 		));
 		fireEvent.pointerDown(document.querySelector("[data-gh-panel-trigger]")!);
 		expect(baseProps.onClose).not.toHaveBeenCalled();
+	});
+});
+
+describe("GitHubPanel — copy issue number", () => {
+	beforeEach(() => {
+		vi.clearAllMocks();
+		resetCollapse();
+		mockInvoke.mockReset().mockResolvedValue(undefined);
+	});
+
+	afterEach(() => {
+		document.body.innerHTML = "";
+		uiStore._testCancelPendingSave();
+	});
+
+	// The panel renders through a Portal (see `panel()`/`rows()` above), so queries
+	// must go through `document`, not the render() container.
+	function expandFirstIssue() {
+		const row = rows().find((r) => r.textContent?.includes("First issue"));
+		fireEvent.click(row!);
+	}
+
+	it("writes the issue number to the clipboard via the native command", () => {
+		render(() => <GitHubPanel {...baseProps} />);
+		// The copy button only renders once the issue row is expanded.
+		expandFirstIssue();
+		fireEvent.click(document.querySelector('[data-tooltip="Copy issue number"]')!);
+		expect(mockInvoke).toHaveBeenCalledWith("write_clipboard_text", { text: "#11" });
+	});
+
+	it("does not throw or crash the panel when the clipboard write is denied", async () => {
+		mockInvoke.mockRejectedValue(new DOMException("Write permission denied.", "NotAllowedError"));
+		render(() => <GitHubPanel {...baseProps} />);
+		expandFirstIssue();
+
+		expect(() => fireEvent.click(document.querySelector('[data-tooltip="Copy issue number"]')!)).not.toThrow();
+		// Let the swallowed rejection settle — it has no success/failure UI, so the
+		// only assertion available is that the panel is still intact afterward.
+		await new Promise((r) => setTimeout(r, 0));
+		expect(panel()).not.toBeNull();
+	});
+});
+
+describe("GitHubPanel — dismissing a PR that shares its number with another repository's PR", () => {
+	beforeEach(() => {
+		vi.clearAllMocks();
+		resetCollapse();
+	});
+	afterEach(() => {
+		document.body.innerHTML = "";
+		uiStore._testCancelPendingSave();
+	});
+
+	// Catches: dismissedPrs keyed by bare number, hiding upstream #5 when fork #5 is dismissed.
+	it("keeps the other PR visible", () => {
+		const twins = [
+			{ number: 5, title: "Fork PR", branch: "feat/fork", state: "OPEN", base_repo: "fork/repo" },
+			{ number: 5, title: "Upstream PR", branch: "feat/up", state: "OPEN", base_repo: "upstream/repo" },
+		] as unknown as BranchPrStatus[];
+		render(() => <GitHubPanel {...baseProps} prs={twins} allPrs={twins} />);
+		// Main hides a PR through its expanded row's menu (as the issue case above does).
+		const fork = rows().find((row) => rowText(row).includes("Fork PR")) as HTMLElement;
+		fireEvent.click(fork);
+		selectMenuItem(document.body, "Hide from list");
+		const text = rows().map(rowText).join("|");
+		expect(text).not.toContain("Fork PR");
+		expect(text).toContain("Upstream PR");
 	});
 });

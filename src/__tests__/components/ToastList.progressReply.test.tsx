@@ -16,6 +16,13 @@ const entry = (id: number): ProgressEntry => ({
 	type: "done",
 	text: "Same update",
 });
+// ToastList lazy-loads ProgressReply (keeps the i18n catalog out of mobile.html's eager graph):
+// wait for the dynamic import and the lazy resource before querying reply controls.
+async function settleLazyReply() {
+	await vi.dynamicImportSettled();
+	for (let i = 0; i < 5; i++) await Promise.resolve();
+}
+
 function add(id: number) {
 	return toastsStore.add("Step", "Same update", "info", false, undefined, 1000, "/origin", "author", false, {
 		progress: entry(id),
@@ -43,10 +50,11 @@ it("keeps distinct Progress reports separate instead of grouping their reply con
 });
 
 // Catches: the card expiring/displacing while typing, or reply clicks dismissing the card.
-it("retains the card while replying and resumes expiry when the editor closes", () => {
+it("retains the card while replying and resumes expiry when the editor closes", async () => {
 	const dismiss = vi.fn();
 	const id = add(31);
 	render(() => <ToastList onDismiss={dismiss} repoName={() => "Origin"} />);
+	await settleLazyReply();
 	fireEvent.click(screen.getByRole("button", { name: "Reply" }));
 	fireEvent.input(screen.getByRole("textbox"), { target: { value: "Typing a reply" } });
 	vi.advanceTimersByTime(2000);
@@ -54,6 +62,7 @@ it("retains the card while replying and resumes expiry when the editor closes", 
 	expect(dismiss).not.toHaveBeenCalled();
 	add(32);
 	add(33);
+	await settleLazyReply();
 	expect(toastsStore.toasts.some((toast) => toast.id === id)).toBe(true);
 	fireEvent.click(screen.getAllByRole("button", { name: "Reply" })[0]);
 	vi.advanceTimersByTime(1001);
@@ -61,7 +70,7 @@ it("retains the card while replying and resumes expiry when the editor closes", 
 });
 
 // Catches: Reply shrinking the message column or allocating a closed composer row.
-it("keeps Reply with the existing compact action buttons and only mounts the editor on click", () => {
+it("keeps Reply with the existing compact action buttons and only mounts the editor on click", async () => {
 	toastsStore.add(
 		"Step",
 		"Full width report",
@@ -75,6 +84,7 @@ it("keeps Reply with the existing compact action buttons and only mounts the edi
 		{ progress: entry(38) },
 	);
 	render(() => <ToastList onDismiss={vi.fn()} repoName={() => "Origin"} />);
+	await settleLazyReply();
 	const reply = screen.getByRole("button", { name: "Reply" });
 	const open = screen.getByRole("button", { name: "Open Progress" });
 	expect(reply.closest("[data-progress-reply]")?.parentElement).toBe(open.parentElement);

@@ -119,8 +119,10 @@ async function open(query = "f", terminalId = "search-flicker") {
 	await ref.searchFind(query);
 	// The search repaint is scheduled on the next frame, like every repaint of the base canvas.
 	await vi.advanceTimersByTimeAsync(32);
-	const canvas = view.container.querySelectorAll("canvas").item(2);
-	const output = canvases.get(canvas);
+	// The overlay (cursor, selection, search highlights) is the LAST canvas in the stage;
+	// the layers before it (overscan, base, below-text image, glyph, image) have grown over time.
+	const canvas = Array.from(view.container.querySelectorAll("canvas")).at(-1);
+	const output = canvas && canvases.get(canvas);
 	if (!output) throw new Error("overlay canvas unavailable");
 	const highlights = () => output.fills.filter((fill) => fill.colour === "rgba(255, 180, 50, 0.2)");
 	return { view, ref, highlights };
@@ -225,7 +227,18 @@ it.each([false, true])("repaints scrollbar history marks immediately when enable
 	const id = terminalsStore.add(makeTerminal());
 	terminalsStore.update(id, {
 		commandBlocks: [
-			{ promptLine: 10, commandLine: 10, executionLine: 11, endLine: 20, exitCode: 1, startedAt: 0, endedAt: 1 },
+			{
+				promptLine: 10,
+				commandLine: 10,
+				executionLine: 11,
+				endLine: 20,
+				exitCode: 1,
+				startedAt: 0,
+				endedAt: 1,
+				promptText: null,
+				onAltScreen: false,
+				fromTranscriptDump: false,
+			},
 		],
 		userPromptLines: [30],
 	});

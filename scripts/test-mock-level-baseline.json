@@ -231,7 +231,6 @@
   "src/__tests__/components/Transcript.reasoningBoundaries.test.tsx|../../invoke": 1,
   "src/__tests__/components/TriggerBindings.test.tsx|../../invoke": 1,
   "src/__tests__/components/TunnelsPanel.actions.test.tsx|../../invoke": 1,
-  "src/__tests__/components/TunnelsPanel.test.tsx|../../invoke": 1,
   "src/__tests__/components/VisualLayout.test.tsx|../../invoke": 1,
   "src/__tests__/components/WorkflowApprovalHost.test.tsx|../../invoke": 1,
   "src/__tests__/components/WorkflowApprovalHost.test.tsx|../../transport": 1,

@@ -48,6 +48,13 @@ function popups() {
 	return render(() => <ToastList onDismiss={onDismiss} repoName={() => "Orig"} />);
 }
 
+// ToastList lazy-loads ProgressReply (keeps the i18n catalog out of mobile.html's eager graph):
+// wait for the dynamic import and the lazy resource before querying reply controls.
+async function settleLazyReply() {
+	await vi.dynamicImportSettled();
+	for (let i = 0; i < 5; i++) await Promise.resolve();
+}
+
 function replyCalls() {
 	return reply.mock.calls.map(([args]) => args as { project: string; input: Record<string, unknown> });
 }
@@ -72,6 +79,7 @@ describe("Progress reply composer keys", () => {
 		// Catches: a composer rendered eagerly, or Enter handling that submits a newline or an IME commit.
 		popups();
 		present(entry());
+		await settleLazyReply();
 		expect(screen.queryByRole("textbox")).toBeNull();
 		fireEvent.click(screen.getByRole("button", { name: "Reply" }));
 		const box = await screen.findByRole("textbox");
@@ -95,6 +103,7 @@ describe("Progress reply retries", () => {
 		reply.mockRejectedValueOnce(new Error("network down")).mockRejectedValueOnce(new Error("still down"));
 		popups();
 		present(entry());
+		await settleLazyReply();
 		fireEvent.click(screen.getByRole("button", { name: "Reply" }));
 		const box = (await screen.findByRole("textbox")) as HTMLTextAreaElement;
 		fireEvent.input(box, { target: { value: "first" } });
@@ -119,6 +128,7 @@ describe("Explicit yes/no questions", () => {
 		reply.mockImplementation(async () => ({ entryId: 41, requestId: "r", delivery: "queued" }));
 		popups();
 		present(entry({ question: { kind: "yes_no" }, answered: false }));
+		await settleLazyReply();
 		expect(screen.queryByRole("button", { name: "Reply" })).toBeNull();
 		fireEvent.click(screen.getByRole("button", { name: "No" }));
 		await screen.findByText("Reply queued for the agent");
@@ -128,20 +138,22 @@ describe("Explicit yes/no questions", () => {
 		expect(screen.queryByRole("button", { name: "No" })).toBeNull();
 	});
 
-	it("does not offer a reply when the report has no reply target", () => {
+	it("does not offer a reply when the report has no reply target", async () => {
 		// Catches: a Reply button for an author TUIC cannot address.
 		popups();
 		present(entry({ id: 42, ptyId: undefined, replyTargetAvailable: false }));
+		await settleLazyReply();
 		expect(screen.queryByRole("button", { name: "Reply" })).toBeNull();
 	});
 });
 
 describe("Toast lifetime while replying", () => {
-	it("keeps a done card on screen while its composer is open", () => {
+	it("keeps a done card on screen while its composer is open", async () => {
 		// Catches: the auto-dismiss timer removing the card the user is typing into.
 		vi.useFakeTimers();
 		popups();
 		present(entry({ id: 43, type: "done" }));
+		await settleLazyReply();
 		fireEvent.click(screen.getByRole("button", { name: "Reply" }));
 		vi.advanceTimersByTime(120_000);
 		expect(toastsStore.toasts).toHaveLength(1);
@@ -151,6 +163,7 @@ describe("Toast lifetime while replying", () => {
 		// Catches: clicks on the composer's hint or gaps bubbling to the card's dismiss handler.
 		popups();
 		present(entry({ id: 44 }));
+		await settleLazyReply();
 		fireEvent.click(screen.getByRole("button", { name: "Reply" }));
 		await screen.findByRole("textbox");
 		fireEvent.click(screen.getByText("Enter to send · Shift+Enter for a new line"));
@@ -165,6 +178,7 @@ describe("Reply host", () => {
 		// project path and entry id can name a different local author.
 		popups();
 		present(entry({ id: 45 }), { __tuic_origin: { connection: "remote-host-1" } });
+		await settleLazyReply();
 		const open = screen.getByRole("button", { name: "Reply" });
 		fireEvent.click(open);
 		const box = await screen.findByRole("textbox");
@@ -183,17 +197,19 @@ describe("Reply host", () => {
 });
 
 // Catches: an invalid mirrored origin being reinterpreted as a local report/action.
-it("does not turn malformed mirrored origins into local reply cards", () => {
+it("does not turn malformed mirrored origins into local reply cards", async () => {
 	popups();
 	for (const stamp of [null, {}, { connection: 7 }, { connection: "" }]) {
 		present(entry({ id: 76 }), { __tuic_origin: stamp });
+		await settleLazyReply();
 		expect(toastsStore.toasts).toHaveLength(0);
 	}
 });
 
 // Catches: a legacy PTY id alone offering a reply despite unknown author availability.
-it("does not offer Reply for an unproven legacy PTY-only report", () => {
+it("does not offer Reply for an unproven legacy PTY-only report", async () => {
 	popups();
 	present(entry({ replyTargetAvailable: undefined }));
+	await settleLazyReply();
 	expect(screen.queryByRole("button", { name: "Reply" })).toBeNull();
 });

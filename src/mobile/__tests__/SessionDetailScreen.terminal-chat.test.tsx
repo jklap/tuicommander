@@ -170,8 +170,8 @@ it("reconciles an attached child notice after a missed wake without submitting a
 	expect(view.queryByLabelText("Pending prompt")).toBeNull();
 	expect(editor.value).toBe("");
 	const writes = vi.mocked(rpc).mock.calls.filter(([command]) => command === "write_pty");
+	// No leading Ctrl-U: wip's sendCommand appends to the input line (decision D6).
 	expect(writes.map(([, args]) => args)).toEqual([
-		{ sessionId, data: "\x15" },
 		{ sessionId, data: prompt },
 		{ sessionId, data: "\r" },
 	]);

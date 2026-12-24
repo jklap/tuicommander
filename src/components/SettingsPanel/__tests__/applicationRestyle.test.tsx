@@ -29,6 +29,7 @@ vi.mock("../../../stores/notifications", () => ({
 				volume: 0.5,
 				audio_device: null,
 				sound_files: {},
+				sound_presets: {},
 				sounds: {},
 				silence_remote_completions: true,
 				toasts_in_bell: true,

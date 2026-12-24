@@ -65,8 +65,9 @@ vi.mock("../../../stores/settings", () => ({
 
 vi.mock("../../../stores/ui", () => ({
 	uiStore: {
-		state: { settingsNavWidth: 180 },
+		state: { settingsNavWidth: 180, lastSettingsTab: null },
 		setSettingsNavWidth: vi.fn(),
+		setLastSettingsTab: vi.fn(),
 		persistUIPrefs: vi.fn(),
 	},
 }));
@@ -129,9 +130,9 @@ describe("SettingsPanel — Smart Prompts navigation", () => {
 		const content = getByRole("textbox", { name: "Content *" }) as HTMLTextAreaElement;
 		content.setSelectionRange(3, 6);
 		fireEvent.click(getByRole("button", { name: "Insert variable... ▼" }));
-		fireEvent.click(getByRole("button", { name: "{branch} Current branch name" }));
+		fireEvent.click(getByRole("button", { name: "{branch} Current git branch name" }));
 		expect(updatePrompt).toHaveBeenCalledWith("sp-test", { content: "Do {branch} thing" });
-		expect(queryByRole("button", { name: "{branch} Current branch name" })).toBeNull();
+		expect(queryByRole("button", { name: "{branch} Current git branch name" })).toBeNull();
 	});
 
 	// Catches: the cursor-restore frame outlives the editor, so a pending timer survives test teardown.
@@ -142,7 +143,7 @@ describe("SettingsPanel — Smart Prompts navigation", () => {
 		fireEvent.click(getByRole("button", { name: "Edit Test Smart Prompt" }));
 		const content = getByRole("textbox", { name: "Content *" }) as HTMLTextAreaElement;
 		fireEvent.click(getByRole("button", { name: "Insert variable... ▼" }));
-		fireEvent.click(getByRole("button", { name: "{branch} Current branch name" }));
+		fireEvent.click(getByRole("button", { name: "{branch} Current git branch name" }));
 		const focus = vi.spyOn(content, "focus");
 		unmount();
 		await nextAnimationFrame();
@@ -209,5 +210,43 @@ describe("SettingsPanel — Smart Prompts navigation", () => {
 			expect(labels.includes(label), label).toBe((expected as readonly string[]).includes(label));
 		}
 		expect(view.container.textContent).not.toContain("Uncheck to review");
+	});
+
+	it("offers an Auto target option alongside Compose and Terminal, and reflects the prompt's current target", () => {
+		const { container, getByRole } = render(() => (
+			<SettingsPanel visible={true} onClose={() => {}} initialTab="smart-prompts" />
+		));
+		fireEvent.click(getByRole("button", { name: "Edit Test Smart Prompt" }));
+
+		const targetSelect = Array.from(container.querySelectorAll("select")).find((sel) =>
+			Array.from(sel.options).some((o) => o.value === "auto"),
+		) as HTMLSelectElement | undefined;
+		expect(targetSelect).toBeTruthy();
+		expect(Array.from(targetSelect!.options).map((o) => o.value)).toEqual(["auto", "compose", "terminal"]);
+		// SMART_PROMPT fixture has injectTarget: "terminal" explicitly set.
+		expect(targetSelect!.value).toBe("terminal");
+
+		fireEvent.change(targetSelect!, { target: { value: "auto" } });
+		expect(updatePrompt).toHaveBeenCalledWith("sp-test", expect.objectContaining({ injectTarget: "auto" }));
+	});
+
+	it("shows the Send immediately control for the Auto target, not just explicit Terminal", () => {
+		// Regression: this control used to be hidden unless injectTarget was the
+		// literal "terminal", even though autoExecute is honored by
+		// shouldSubmitInjectPrompt for "auto" too (Compose stays review-only, per
+		// the conditional-fields test above).
+		const original = SMART_PROMPT.injectTarget;
+		SMART_PROMPT.injectTarget = "auto";
+		try {
+			const { container, getByRole } = render(() => (
+				<SettingsPanel visible={true} onClose={() => {}} initialTab="smart-prompts" />
+			));
+			fireEvent.click(getByRole("button", { name: "Edit Test Smart Prompt" }));
+
+			const labels = Array.from(container.querySelectorAll("label")).map((l) => l.textContent);
+			expect(labels).toContain("Send immediately");
+		} finally {
+			SMART_PROMPT.injectTarget = original;
+		}
 	});
 });

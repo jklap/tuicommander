@@ -13,6 +13,7 @@ const { createSession, resize, close, listActiveSessions } = vi.hoisted(() => ({
 vi.mock("../../hooks/usePty", () => ({
 	usePty: () => ({ createSession, resize, close, listActiveSessions }),
 }));
+vi.mock("../../utils/clipboard", () => ({ writeClipboard: async () => {} }));
 vi.mock("../../stores/agentConfigs", () => ({
 	ensureAgentConfigsForRepo: vi.fn().mockResolvedValue({ getEnvFlags: () => ({}) }),
 	agentConfigsForRepo: () => ({ getEnvFlags: () => ({}) }),
@@ -124,7 +125,7 @@ it.each(["resize", "clipboard listener"] as const)(
 		const sid = "already-running";
 		let clipboardAttempts = 0;
 		const events = desktopEvents((name) => {
-			if (name === `pty-clipboard-store-${sid}` && ++clipboardAttempts === 2 && failure === "clipboard listener") {
+			if (name === "pty-clipboard-store" && ++clipboardAttempts === 2 && failure === "clipboard listener") {
 				throw new Error("split clipboard listener attach failed");
 			}
 		});
@@ -138,7 +139,7 @@ it.each(["resize", "clipboard listener"] as const)(
 		restore.push(() => terminalsStore.remove(id));
 		const flat = render(() => <Terminal id={id} />);
 		restore.push(flat.unmount);
-		await waitFor(() => expect(events.get(`pty-clipboard-store-${sid}`)?.size).toBe(1));
+		await waitFor(() => expect(events.get("pty-clipboard-store")?.size).toBe(1));
 		const first = paneLayoutStore.createGroup();
 		paneLayoutStore.addTab(first, { id, type: "terminal" });
 		paneLayoutStore.split(first, "vertical");
@@ -147,13 +148,14 @@ it.each(["resize", "clipboard listener"] as const)(
 		const pane = render(() => <Terminal id={id} paneHosted />);
 		restore.push(pane.unmount);
 		if (failure === "resize") await waitFor(() => expect(listActiveSessions).toHaveBeenCalled());
-		await waitFor(() => expect(events.get(`pty-clipboard-store-${sid}`)?.size).toBe(2));
+		await waitFor(() => expect(events.get("pty-clipboard-store")?.size).toBe(2));
 		if (failure === "clipboard listener") expect(clipboardAttempts).toBe(3);
 		expect(resize).toHaveBeenCalledWith(sid, expect.any(Number), expect.any(Number));
 		for (const emit of events.get(`pty-parsed-${sid}`) ?? []) emit({ type: "agent-block", action: "start", line: 42 });
-		for (const emit of events.get(`pty-clipboard-store-${sid}`) ?? []) emit("clipboard text");
+		for (const emit of events.get("pty-clipboard-store") ?? []) emit({ session_id: sid, text: "clipboard text" });
 		expect(dispatch).toHaveBeenCalledTimes(1);
-		expect(toast.mock.calls.filter(([title]) => title === "Clipboard updated")).toHaveLength(1);
+		// The toast waits for the clipboard write to succeed.
+		await waitFor(() => expect(toast.mock.calls.filter(([title]) => title === "Clipboard updated")).toHaveLength(1));
 		expect(terminalsStore.get(id)?.activeBlock?.promptLine).toBe(42);
 		for (const emit of events.get(`pty-parsed-${sid}`) ?? []) emit({ type: "agent-block", action: "end", line: 43 });
 		await waitFor(() => expect(terminalsStore.get(id)?.commandBlocks).toHaveLength(1));
@@ -198,7 +200,7 @@ it("shows a session-ended notice after an agent exits in a split and the tab ret
 	const id = existingTerminal(sid);
 	const flat = render(() => <Terminal id={id} />);
 	restore.push(flat.unmount);
-	await waitFor(() => expect(events.get(`pty-clipboard-store-${sid}`)?.size).toBe(1));
+	await waitFor(() => expect(events.get("pty-clipboard-store")?.size).toBe(1));
 	expect(flat.container.querySelector(`[data-session-id="${sid}"]`)).not.toBeNull();
 	const first = paneLayoutStore.createGroup();
 	paneLayoutStore.addTab(first, { id, type: "terminal" });
@@ -209,7 +211,7 @@ it("shows a session-ended notice after an agent exits in a split and the tab ret
 		</Show>
 	));
 	restore.push(pane.unmount);
-	await waitFor(() => expect(events.get(`pty-clipboard-store-${sid}`)?.size).toBe(2));
+	await waitFor(() => expect(events.get("pty-clipboard-store")?.size).toBe(2));
 	expect(screen.queryByTestId("terminal-exited-notice")).toBeNull();
 	// Deliver to the owner first so the flat view receives EOF after shared state is cleared.
 	for (const handler of [...(events.get(`pty-exit-${sid}`) ?? [])].reverse()) handler(null);
@@ -234,7 +236,7 @@ it("creates one command block for each of two prompt deliveries", async () => {
 		expect(events.get(`pty-exit-${sid}`)?.size).toBe(1);
 		expect(events.get(`pty-osc133-${sid}`)?.size).toBe(1);
 	});
-	await waitFor(() => expect(events.get(`pty-clipboard-store-${sid}`)?.size).toBe(1));
+	await waitFor(() => expect(events.get("pty-clipboard-store")?.size).toBe(1));
 	for (const line of [10, 20]) {
 		for (const [marker, offset] of [
 			["A", 0],

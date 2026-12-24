@@ -1,6 +1,6 @@
 import "@testing-library/jest-dom/vitest";
 import { cleanup, fireEvent, render } from "@solidjs/testing-library";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { AllSettingsTab } from "../../../components/SettingsPanel/AllSettingsTab";
 import { AgentsTab } from "../../../components/SettingsPanel/tabs/AgentsTab";
 import { NotificationsTab } from "../../../components/SettingsPanel/tabs/NotificationsTab";
@@ -8,7 +8,8 @@ import { SmartPromptsTab } from "../../../components/SettingsPanel/tabs/SmartPro
 import { VariableInputDialog } from "../../../components/SmartPromptsDropdown/VariableInputDialog";
 import { agentConfigsStore } from "../../../stores/agentConfigs";
 import { uiStore } from "../../../stores/ui";
-import { mockInvoke } from "../../mocks/tauri";
+import { rpc } from "../../../transport";
+import { mockInvoke, registerTauriCommand } from "../../mocks/tauri";
 
 vi.mock("../../../stores/notifications", async (original) => {
 	const module = await original<typeof import("../../../stores/notifications")>();
@@ -19,6 +20,16 @@ vi.mock("../../../stores/notifications", async (original) => {
 			state: { ...module.notificationsStore.state, isAvailable: true },
 		},
 	};
+});
+
+// AgentsTab reads the hook state through rpc(), whose first call loads
+// @tauri-apps/api/core with a dynamic import (transport/http.ts). Under the fake
+// timers below that import can stay pending for the whole test when the worker is
+// busy, so get_agent_hook_state is never sent and the hooks tip never renders.
+// One rpc() under real timers caches the invoke before any test fakes the clock.
+beforeAll(async () => {
+	registerTauriCommand("final_copy_warm_rpc", () => undefined);
+	await rpc("final_copy_warm_rpc");
 });
 
 beforeEach(() => {
@@ -59,11 +70,19 @@ describe("final copy regressions", () => {
 		await vi.advanceTimersByTimeAsync(0);
 		expect(view.queryByRole("complementary", { name: "More precise agent status" })).toBeNull();
 		fireEvent.click(view.getByRole("button", { name: /Grok Not found/ }));
-		expect(await view.findByRole("complementary", { name: "More precise agent status" })).toBeTruthy();
+		// vi.waitFor advances the fake timers between checks; findByRole's own polling
+		// interval is a faked timer here, so a timer-gated render on a cold run never landed.
+		// Its deadline is real time, though: under full-suite parallel load the hook-state
+		// round trip behind the tip took longer than the 1 s default, so allow 10 s (and
+		// give the test itself room beyond vitest's 5 s default).
+		await vi.waitFor(
+			() => expect(view.getByRole("complementary", { name: "More precise agent status" })).toBeTruthy(),
+			{ timeout: 10_000, interval: 50 },
+		);
 		agentConfigsStore.syncHookInstrumentation("grok", true);
 		expect(view.queryByRole("complementary", { name: "More precise agent status" })).toBeNull();
 		agentConfigsStore.syncHookInstrumentation("grok", false);
-	});
+	}, 15_000);
 
 	it("does not narrate the background agent card", () => {
 		const view = render(() => <SmartPromptsTab />);

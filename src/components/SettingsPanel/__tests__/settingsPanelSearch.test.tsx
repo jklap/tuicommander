@@ -46,6 +46,7 @@ vi.mock("../../../stores/notifications", () => ({
 				volume: 0.5,
 				sound_files: {},
 				sounds: { question: true, error: true, completion: true, warning: true },
+				sound_presets: {},
 			},
 		},
 		setEnabled: vi.fn(),
@@ -80,6 +81,7 @@ vi.mock("../../../stores/repoSettings", () => ({
 
 import { appLogger } from "../../../stores/appLogger";
 import { settingsStore } from "../../../stores/settings";
+import { settingsExpertStore } from "../../../stores/settingsExpert";
 import { SettingsPanel } from "../SettingsPanel";
 
 const open = () => render(() => <SettingsPanel visible={true} onClose={() => {}} />);
@@ -126,6 +128,8 @@ describe("SettingsPanel search", () => {
 		vi.clearAllMocks();
 		mockInvoke.mockImplementation(async (command: string) => {
 			if (command === "load_mcp_upstreams") return recordedIpcReply(command);
+			// The MCP page now also mounts McpIntegrationsSection.
+			if (command === "list_installed_mcp_integrations") return [];
 			if (command === "list_remote_connections" || command === "remote_connection_statuses") return [];
 			if (command === "discover_ssh_hosts") return { hosts: [], hashed_count: 0 };
 			return undefined;
@@ -230,6 +234,37 @@ describe("SettingsPanel search", () => {
 		expect(container.textContent).toContain("Notification Settings");
 	});
 
+	it("scrolls to and flashes a deep-linked control (a palette Settings action)", async () => {
+		const { container } = render(() => (
+			<SettingsPanel
+				visible={true}
+				onClose={() => {}}
+				initialTab="notifications"
+				initialTarget={{ section: "Notification Settings", label: "Master Volume" }}
+			/>
+		));
+		const setting = [...container.querySelectorAll("label")].find((el) => el.textContent === "Master Volume");
+		expect(setting).toBeDefined();
+		const onSetting = vi.fn();
+		if (setting) setting.scrollIntoView = onSetting;
+		await waitFor(() => expect(onSetting).toHaveBeenCalled());
+		expect(setting?.classList.contains("searchHighlight")).toBe(true);
+	});
+
+	it("reveals a deep-linked expert control, since opening Settings forgets every reveal", () => {
+		const reveal = vi.spyOn(settingsExpertStore, "reveal");
+		render(() => (
+			<SettingsPanel
+				visible={true}
+				onClose={() => {}}
+				initialTab="terminal"
+				initialTarget={{ section: "Terminal", label: "Shell", configKey: "app.shell" }}
+			/>
+		));
+		expect(reveal).toHaveBeenCalledWith("app.shell");
+		reveal.mockRestore();
+	});
+
 	it("restores the tab list when the query is cleared", () => {
 		const { container } = open();
 		fireEvent.input(searchInput(container), { target: { value: "master volume" } });
@@ -254,11 +289,18 @@ describe("SettingsPanel search", () => {
 			expect(ownText(target)).toBe("Upstream MCP Servers");
 		});
 
-		it("the remote machines heading opens Remote Machines at its heading", async () => {
+		it("the remote machines heading opens Remote Servers at the Remote Machines section", async () => {
 			const { container } = open();
-			const target = await openResult(container, "remote machines", "Remote Machines", "Remote Machines");
-			expect(target.tagName).toBe("H2");
+			const target = await openResult(container, "remote machines", "Remote Servers", "Remote Machines");
+			expect(target.tagName).toBe("H3");
 			expect(ownText(target)).toBe("Remote Machines");
+		});
+
+		it("the SSH tunnels heading opens Remote Servers at its section", async () => {
+			const { container } = open();
+			const target = await openResult(container, "ssh tunnels", "Remote Servers", "SSH Port-Forwarding Tunnels");
+			expect(target.tagName).toBe("H3");
+			expect(ownText(target)).toBe("SSH Port-Forwarding Tunnels");
 		});
 
 		it("the ego executable opens General at that control", async () => {

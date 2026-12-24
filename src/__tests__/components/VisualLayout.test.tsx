@@ -9,11 +9,11 @@ import { HelpPanel } from "../../components/HelpPanel/HelpPanel";
 import { MarkdownPanel } from "../../components/MarkdownPanel/MarkdownPanel";
 import { PromptDrawer } from "../../components/PromptDrawer/PromptDrawer";
 import { CloseDialog } from "../../components/QuitDialog/CloseDialog";
+import { RemoteConnectionEditor } from "../../components/SettingsPanel/tabs/services/RemoteConnectionEditor";
 import { StoriesDialog } from "../../components/StoriesDialog/StoriesDialog";
 import { TaskField } from "../../components/Tasks/detail/TaskField";
 import { roadmapDemo } from "../../components/Tasks/roadmap/demo";
 import { TasksRoadmap } from "../../components/Tasks/roadmap/TasksRoadmap";
-import { TunnelEditorModal } from "../../components/TunnelsPanel/TunnelEditorModal";
 import { DiffViewer } from "../../components/ui/DiffViewer";
 import { WorktreeManager } from "../../components/WorktreeManager/WorktreeManager";
 import { BottomTabs } from "../../mobile/components/BottomTabs";
@@ -22,7 +22,10 @@ import { commandPaletteStore } from "../../stores/commandPalette";
 import { promptLibraryStore } from "../../stores/promptLibrary";
 import { worktreeManagerStore } from "../../stores/worktreeManager";
 
-vi.mock("../../invoke", () => ({ invoke: vi.fn().mockResolvedValue(null) }));
+vi.mock("../../invoke", () => ({
+	invoke: vi.fn().mockResolvedValue(null),
+	listen: vi.fn().mockResolvedValue(() => {}),
+}));
 
 const sheets: HTMLStyleElement[] = [];
 function css(...paths: string[]) {
@@ -193,10 +196,12 @@ describe("visual review layout regressions", () => {
 	});
 
 	it("catches tunnel sibling fields receiving unequal top margins", () => {
-		css("src/components/SettingsPanel/Settings.module.css", "src/components/TunnelsPanel/TunnelEditorModal.module.css");
-		const { container } = render(() => <TunnelEditorModal onClose={noop} />);
-		const host = container.querySelector('[data-setting-id="tunnels.profiles.{id}.host"]')!;
-		const port = container.querySelector('[data-setting-id="tunnels.profiles.{id}.port"]')!;
+		css("src/components/SettingsPanel/Settings.module.css");
+		// The real editor: its SSH fields sit in a grid whose gap spaces them, so
+		// `.group + .group` must not push Port below Host in their shared row.
+		const { container } = render(() => <RemoteConnectionEditor target={{ kind: "new" }} onClose={noop} />);
+		const host = container.querySelector('[data-setting-id="tunnels.profiles.{id}.ssh.host"]')!;
+		const port = container.querySelector('[data-setting-id="tunnels.profiles.{id}.ssh.port"]')!;
 		const top = (element: Element) => getComputedStyle(element.parentElement!).marginTop || "0px";
 		expect(top(port)).toBe(top(host));
 	});

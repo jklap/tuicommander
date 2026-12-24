@@ -25,7 +25,7 @@ vi.mock("../../stores/repositories", () => ({
 		setParkGroup: vi.fn(),
 	},
 }));
-vi.mock("../../stores/terminals", () => ({ terminalsStore: mockTerminals }));
+vi.mock("../../stores/terminals", () => ({ terminalsStore: mockTerminals, registerBlockFoldingGate: vi.fn() }));
 vi.mock("../../invoke", () => ({
 	invoke: vi.fn().mockResolvedValue(undefined),
 	listen: vi.fn().mockResolvedValue(vi.fn()),
@@ -51,6 +51,7 @@ describe("Design Mode in the browser-mode command palette", () => {
 				splitPanes: { resetLayout: vi.fn() } as never,
 				reviewSafeWorktrees: vi.fn(),
 				executeSmartPrompt: vi.fn().mockResolvedValue(undefined),
+				openSettings: vi.fn(),
 			});
 		});
 		const browserStarts = (actions?.() ?? [])

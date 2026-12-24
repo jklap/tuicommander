@@ -6,6 +6,7 @@ import MobileApp from "../MobileApp";
 
 const { rpc } = vi.hoisted(() => ({ rpc: vi.fn() }));
 
+// MobileApp subscribes to agent-wrap prompts over the event stream on mount.
 vi.mock("../../transport", () => ({ rpc, subscribeEvents: vi.fn(async () => () => {}) }));
 vi.mock("../../invoke", () => ({
 	invoke: vi.fn(),

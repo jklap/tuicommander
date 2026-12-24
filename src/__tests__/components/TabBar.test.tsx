@@ -67,6 +67,7 @@ import { terminalsStore } from "../../stores/terminals";
 import { toastsStore } from "../../stores/toasts";
 import { uiStore } from "../../stores/ui";
 import * as transport from "../../transport";
+import { ptyCaptureStore } from "../../utils/ptyCapture";
 import { adoptSuspendedSession } from "../../utils/suspendedSessions";
 
 describe("TabBar", () => {
@@ -241,6 +242,35 @@ describe("TabBar", () => {
 		});
 		configLoad.mockRestore();
 		expect(view.getByText("Image work")).toBeTruthy();
+	});
+
+	it("renders the tmux shim's accent color as a --accent-color style var, and omits it when unset", () => {
+		const id = addTerminal();
+		terminalsStore.update(id, { accentColor: "blue" });
+		const { container } = render(() => (
+			<TabBar
+				onTabSelect={() => {}}
+				onTabClose={() => {}}
+				onCloseOthers={() => {}}
+				onCloseToRight={() => {}}
+				onNewTab={() => {}}
+			/>
+		));
+		const tab = container.querySelector(`[data-tab-id="${id}"]`) as HTMLElement;
+		expect(tab.style.getPropertyValue("--accent-color")).toBe("blue");
+
+		const plainId = addTerminal({ name: "Plain" });
+		const { container: plainContainer } = render(() => (
+			<TabBar
+				onTabSelect={() => {}}
+				onTabClose={() => {}}
+				onCloseOthers={() => {}}
+				onCloseToRight={() => {}}
+				onNewTab={() => {}}
+			/>
+		));
+		const plainTab = plainContainer.querySelector(`[data-tab-id="${plainId}"]`) as HTMLElement;
+		expect(plainTab.style.getPropertyValue("--accent-color")).toBe("");
 	});
 
 	it("Alt-clicking new tab button calls onNewTab directly", () => {
@@ -711,9 +741,73 @@ describe("TabBar", () => {
 		expect(tabs[1].classList.contains("shellIdle")).toBe(false);
 	});
 
+	describe("terminal tab status icon respects indicator overrides", () => {
+		afterEach(() => {
+			settingsStore.resetAllIndicators();
+		});
+
+		it("renders the default 'dot' shape (a <circle>) with no override", () => {
+			const id = addTerminal({ name: "Busy" });
+			terminalsStore.setActive(id);
+			terminalsStore.update(id, { shellState: "busy" });
+
+			const { container } = render(() => (
+				<TabBar
+					onTabSelect={() => {}}
+					onTabClose={() => {}}
+					onCloseOthers={() => {}}
+					onCloseToRight={() => {}}
+					onNewTab={() => {}}
+				/>
+			));
+			const icon = container.querySelector(".tabIcon")!;
+			expect(icon.querySelector("circle")).not.toBeNull();
+			expect(icon.querySelector("rect")).toBeNull();
+		});
+
+		it("renders the overridden icon shape (a <rect> for 'square') for the busy state", () => {
+			settingsStore.setIndicatorIcon("terminal.busy", "square");
+			const id = addTerminal({ name: "Busy" });
+			terminalsStore.setActive(id);
+			terminalsStore.update(id, { shellState: "busy" });
+
+			const { container } = render(() => (
+				<TabBar
+					onTabSelect={() => {}}
+					onTabClose={() => {}}
+					onCloseOthers={() => {}}
+					onCloseToRight={() => {}}
+					onNewTab={() => {}}
+				/>
+			));
+			const icon = container.querySelector(".tabIcon")!;
+			expect(icon.querySelector("rect")).not.toBeNull();
+			expect(icon.querySelector("circle")).toBeNull();
+		});
+
+		it("prioritizes the awaiting-question icon override over a busy shellState", () => {
+			settingsStore.setIndicatorIcon("terminal.question", "square");
+			const id = addTerminal({ name: "Waiting", awaitingInput: "question" });
+			terminalsStore.setActive(id);
+			terminalsStore.update(id, { shellState: "busy" });
+
+			const { container } = render(() => (
+				<TabBar
+					onTabSelect={() => {}}
+					onTabClose={() => {}}
+					onCloseOthers={() => {}}
+					onCloseToRight={() => {}}
+					onNewTab={() => {}}
+				/>
+			));
+			const icon = container.querySelector(".tabIcon")!;
+			expect(icon.querySelector("rect")).not.toBeNull();
+		});
+	});
+
 	it("tab with progress shows bar at correct width (no label)", () => {
 		const id = addTerminal({ name: "Progress" });
-		terminalsStore.update(id, { progress: 50 });
+		terminalsStore.update(id, { progress: { kind: "normal", value: 50 } });
 
 		const { container } = render(() => (
 			<TabBar
@@ -728,12 +822,13 @@ describe("TabBar", () => {
 		expect(tab.querySelector(".progressLabel")).toBeNull();
 		const bar = tab.querySelector(".progress");
 		expect(bar).not.toBeNull();
+		expect((bar as HTMLElement).getAttribute("data-kind")).toBe("normal");
 		expect((bar as HTMLElement).style.transform).toBe("scaleX(0.5)");
 	});
 
 	it("tab with progress=0 shows bar, no label", () => {
 		const id = addTerminal({ name: "Zero" });
-		terminalsStore.update(id, { progress: 0 });
+		terminalsStore.update(id, { progress: { kind: "normal", value: 0 } });
 
 		const { container } = render(() => (
 			<TabBar
@@ -749,6 +844,82 @@ describe("TabBar", () => {
 		const bar = tab.querySelector(".progress");
 		expect(bar).not.toBeNull();
 		expect((bar as HTMLElement).style.transform).toBe("scaleX(0)");
+	});
+
+	it("tab with error progress shows bar with error data-kind and its value", () => {
+		const id = addTerminal({ name: "Error" });
+		terminalsStore.update(id, { progress: { kind: "error", value: 30 } });
+
+		const { container } = render(() => (
+			<TabBar
+				onTabSelect={() => {}}
+				onTabClose={() => {}}
+				onCloseOthers={() => {}}
+				onCloseToRight={() => {}}
+				onNewTab={() => {}}
+			/>
+		));
+		const bar = container.querySelector(".tab .progress") as HTMLElement;
+		expect(bar).not.toBeNull();
+		expect(bar.getAttribute("data-kind")).toBe("error");
+		expect(bar.style.transform).toBe("scaleX(0.3)");
+	});
+
+	it("tab with error progress and no value shows a full-width bar", () => {
+		const id = addTerminal({ name: "ErrorNoValue" });
+		terminalsStore.update(id, { progress: { kind: "error", value: null } });
+
+		const { container } = render(() => (
+			<TabBar
+				onTabSelect={() => {}}
+				onTabClose={() => {}}
+				onCloseOthers={() => {}}
+				onCloseToRight={() => {}}
+				onNewTab={() => {}}
+			/>
+		));
+		const bar = container.querySelector(".tab .progress") as HTMLElement;
+		expect(bar).not.toBeNull();
+		expect(bar.getAttribute("data-kind")).toBe("error");
+		expect(bar.style.transform).toBe("scaleX(1)");
+	});
+
+	it("tab with warning progress shows bar with warning data-kind and its value", () => {
+		const id = addTerminal({ name: "Warning" });
+		terminalsStore.update(id, { progress: { kind: "warning", value: 65 } });
+
+		const { container } = render(() => (
+			<TabBar
+				onTabSelect={() => {}}
+				onTabClose={() => {}}
+				onCloseOthers={() => {}}
+				onCloseToRight={() => {}}
+				onNewTab={() => {}}
+			/>
+		));
+		const bar = container.querySelector(".tab .progress") as HTMLElement;
+		expect(bar).not.toBeNull();
+		expect(bar.getAttribute("data-kind")).toBe("warning");
+		expect(bar.style.transform).toBe("scaleX(0.65)");
+	});
+
+	it("tab with indeterminate progress shows bar with no transform (ignores value)", () => {
+		const id = addTerminal({ name: "Indeterminate" });
+		terminalsStore.update(id, { progress: { kind: "indeterminate", value: 90 } });
+
+		const { container } = render(() => (
+			<TabBar
+				onTabSelect={() => {}}
+				onTabClose={() => {}}
+				onCloseOthers={() => {}}
+				onCloseToRight={() => {}}
+				onNewTab={() => {}}
+			/>
+		));
+		const bar = container.querySelector(".tab .progress") as HTMLElement;
+		expect(bar).not.toBeNull();
+		expect(bar.getAttribute("data-kind")).toBe("indeterminate");
+		expect(bar.style.transform).toBe("");
 	});
 
 	it("tab with progress=null does not show progress elements", () => {
@@ -892,6 +1063,146 @@ describe("TabBar", () => {
 		expect(names).toContain("Promoted 1");
 		expect(names).toContain("Promoted 2");
 		expect(names).not.toContain("Repo Term");
+	});
+
+	it("shows the repo-name hover overlay while the manual Global Workspace is active", () => {
+		const repoPath = "/test/repo-for-overlay";
+		repositoriesStore.add({ path: repoPath, displayName: "Overlay Repo" });
+		repositoriesStore.setWorkspace(repoPath, "main", { branchName: "main" });
+		const term = addTerminal({ name: "Manual" });
+		repositoriesStore.addTerminalToWorkspace(repoPath, "main", term);
+		globalWorkspaceStore.promote(term);
+		globalWorkspaceStore.activate();
+
+		const { container } = render(() => (
+			<TabBar
+				onTabSelect={() => {}}
+				onTabClose={() => {}}
+				onCloseOthers={() => {}}
+				onCloseToRight={() => {}}
+				onNewTab={() => {}}
+			/>
+		));
+
+		expect(globalWorkspaceStore.isManualWorkspaceActive()).toBe(true);
+		const tab = container.querySelector(`[data-tab-id="${term}"]`)!;
+		fireEvent.mouseEnter(tab);
+		expect(tab.querySelector(".repoOverlay")).not.toBeNull();
+	});
+
+	it("hides the repo-name hover overlay when a repo's own auto-consolidated scope is active instead of the manual one", () => {
+		const repoPath = "/test/consolidated-repo";
+		const term = addTerminal({ name: "Worktree Term" });
+		globalWorkspaceStore.syncScopeMembers(repoPath, [term]);
+		globalWorkspaceStore.setScope(repoPath);
+		globalWorkspaceStore.activate();
+
+		try {
+			const { container } = render(() => (
+				<TabBar
+					onTabSelect={() => {}}
+					onTabClose={() => {}}
+					onCloseOthers={() => {}}
+					onCloseToRight={() => {}}
+					onNewTab={() => {}}
+				/>
+			));
+
+			expect(globalWorkspaceStore.isActive()).toBe(true);
+			expect(globalWorkspaceStore.isManualWorkspaceActive()).toBe(false);
+			const tab = container.querySelector(`[data-tab-id="${term}"]`)!;
+			fireEvent.mouseEnter(tab);
+			expect(tab.querySelector(".repoOverlay")).toBeNull();
+		} finally {
+			// syncScopeMembers writes into a repo-scope the shared beforeEach
+			// cleanup doesn't know to sweep (only MANUAL_SCOPE) — clear it and
+			// the ambient scope pointer ourselves so later tests in this file
+			// aren't affected.
+			globalWorkspaceStore.deactivate();
+			globalWorkspaceStore.syncScopeMembers(repoPath, []);
+			globalWorkspaceStore.setScope("__manual__");
+		}
+	});
+
+	it("promotes/unpromotes a tab via its own context menu (untested before this)", () => {
+		const id = addTerminal({ name: "Context Term" });
+		const { container } = render(() => (
+			<TabBar
+				onTabSelect={() => {}}
+				onTabClose={() => {}}
+				onCloseOthers={() => {}}
+				onCloseToRight={() => {}}
+				onNewTab={() => {}}
+			/>
+		));
+		const tab = container.querySelector(`[data-tab-id="${id}"]`)!;
+		vi.spyOn(tab, "getBoundingClientRect").mockReturnValue({
+			left: 0,
+			bottom: 0,
+			top: 0,
+			right: 0,
+			width: 0,
+			height: 0,
+			x: 0,
+			y: 0,
+			toJSON: () => {},
+		} as DOMRect);
+
+		fireEvent.contextMenu(tab);
+		let menus = container.querySelectorAll(".menu");
+		const promoteItem = Array.from(Array.from(menus).at(-1)!.querySelectorAll(".label")).find(
+			(l) => l.textContent === "Add to Global Workspace",
+		);
+		expect(promoteItem).toBeDefined();
+		fireEvent.click(promoteItem!);
+		expect(globalWorkspaceStore.isPromoted(id)).toBe(true);
+
+		fireEvent.contextMenu(tab);
+		menus = container.querySelectorAll(".menu");
+		const removeItem = Array.from(Array.from(menus).at(-1)!.querySelectorAll(".label")).find(
+			(l) => l.textContent === "Remove from Global Workspace",
+		);
+		expect(removeItem).toBeDefined();
+		fireEvent.click(removeItem!);
+		expect(globalWorkspaceStore.isPromoted(id)).toBe(false);
+	});
+
+	it("Close Tab in a tab's own context menu closes that tab, not the active one", () => {
+		const active = addTerminal({ name: "Active Term" });
+		const other = addTerminal({ name: "Other Term" });
+		terminalsStore.setActive(active);
+		const onTabClose = vi.fn();
+		const { container } = render(() => (
+			<TabBar
+				onTabSelect={() => {}}
+				onTabClose={onTabClose}
+				onCloseOthers={() => {}}
+				onCloseToRight={() => {}}
+				onNewTab={() => {}}
+			/>
+		));
+		const tab = container.querySelector(`[data-tab-id="${other}"]`)!;
+		vi.spyOn(tab, "getBoundingClientRect").mockReturnValue({
+			left: 0,
+			bottom: 0,
+			top: 0,
+			right: 0,
+			width: 0,
+			height: 0,
+			x: 0,
+			y: 0,
+			toJSON: () => {},
+		} as DOMRect);
+
+		fireEvent.contextMenu(tab);
+		const menus = container.querySelectorAll(".menu");
+		const closeItem = Array.from(Array.from(menus).at(-1)!.querySelectorAll(".label")).find(
+			(l) => l.textContent === "Close Tab",
+		);
+		expect(closeItem).toBeDefined();
+		fireEvent.click(closeItem!);
+
+		expect(onTabClose).toHaveBeenCalledExactlyOnceWith(other);
 	});
 
 	it("with activeRepoPath but no activeBranch, falls back to all terminals", () => {
@@ -2540,6 +2851,75 @@ describe("TabBar", () => {
 			fireEvent.click(featureItem!);
 
 			expect(handleMove).toHaveBeenCalledWith(termId, "/repo-wt/feature-a");
+		});
+	});
+
+	describe("diagnostics capture badge", () => {
+		afterEach(() => {
+			// ptyCaptureStore's status signal is module-level state, not reset by
+			// the outer beforeEach (which only clears terminal/repo/tab stores) —
+			// clear it here so a capture "on" from one test can't leak into the next.
+			ptyCaptureStore.applyStatus({ enabled: false });
+		});
+
+		it("shows the badge on the exact filtered session, not on others", () => {
+			const capturedId = addTerminal({ name: "Captured", sessionId: "sess-captured" });
+			const otherId = addTerminal({ name: "Other", sessionId: "sess-other" });
+			ptyCaptureStore.applyStatus({ enabled: true, session_filter: "sess-captured" });
+
+			const { container } = render(() => (
+				<TabBar
+					onTabSelect={() => {}}
+					onTabClose={() => {}}
+					onCloseOthers={() => {}}
+					onCloseToRight={() => {}}
+					onNewTab={() => {}}
+				/>
+			));
+
+			const capturedTab = container.querySelector(`[data-tab-id="${capturedId}"]`) as HTMLElement;
+			const otherTab = container.querySelector(`[data-tab-id="${otherId}"]`) as HTMLElement;
+			expect(capturedTab.querySelector('[title="Diagnostics capture recording"]')).not.toBeNull();
+			expect(otherTab.querySelector('[title="Diagnostics capture recording"]')).toBeNull();
+		});
+
+		it("shows the badge on every tab when the tap has no session filter", () => {
+			const idA = addTerminal({ name: "A", sessionId: "sess-a" });
+			const idB = addTerminal({ name: "B", sessionId: "sess-b" });
+			ptyCaptureStore.applyStatus({ enabled: true, session_filter: null });
+
+			const { container } = render(() => (
+				<TabBar
+					onTabSelect={() => {}}
+					onTabClose={() => {}}
+					onCloseOthers={() => {}}
+					onCloseToRight={() => {}}
+					onNewTab={() => {}}
+				/>
+			));
+
+			const tabA = container.querySelector(`[data-tab-id="${idA}"]`) as HTMLElement;
+			const tabB = container.querySelector(`[data-tab-id="${idB}"]`) as HTMLElement;
+			expect(tabA.querySelector('[title="Diagnostics capture recording"]')).not.toBeNull();
+			expect(tabB.querySelector('[title="Diagnostics capture recording"]')).not.toBeNull();
+		});
+
+		it("shows no badge when the tap is disabled", () => {
+			const id = addTerminal({ name: "Idle", sessionId: "sess-idle" });
+			ptyCaptureStore.applyStatus({ enabled: false });
+
+			const { container } = render(() => (
+				<TabBar
+					onTabSelect={() => {}}
+					onTabClose={() => {}}
+					onCloseOthers={() => {}}
+					onCloseToRight={() => {}}
+					onNewTab={() => {}}
+				/>
+			));
+
+			const tab = container.querySelector(`[data-tab-id="${id}"]`) as HTMLElement;
+			expect(tab.querySelector('[title="Diagnostics capture recording"]')).toBeNull();
 		});
 	});
 });

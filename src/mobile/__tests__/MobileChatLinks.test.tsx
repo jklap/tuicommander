@@ -67,6 +67,7 @@ vi.mock("../useVersionCheck", () => ({
 	useVersionCheck: () => ({ updateAvailable: () => false, serverDown: () => false, applyUpdate: vi.fn() }),
 }));
 vi.mock("../../components/McpConfirmHost/McpConfirmHost", () => ({ McpConfirmHost: () => <div /> }));
+vi.mock("../../components/PtyOpenUrlHost/PtyOpenUrlHost", () => ({ PtyOpenUrlHost: () => null }));
 
 // Preload lazy routes outside the per-test hook timeout.
 await Promise.all([import("../screens/MobileChatScreen"), import("../screens/FilesScreen"), import("../mobileTheme")]);

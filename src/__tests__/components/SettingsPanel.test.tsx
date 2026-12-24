@@ -1,4 +1,4 @@
-import { fireEvent, render } from "@solidjs/testing-library";
+import { fireEvent, render, waitFor } from "@solidjs/testing-library";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mockInvoke } from "../mocks/tauri";
 
@@ -23,11 +23,22 @@ vi.mock("../../stores/settings", () => ({
 			defaultFontSize: 12,
 			confirmBeforeQuit: true,
 			confirmBeforeClosingTab: true,
+			doubleClickAction: "smart",
+			wordSelectionMode: "characters",
+			wordSeparators: " \"'`(){}[]<>|;:,.!?@#$%^&*~=+/\\",
+			wordSelectionRegex: "",
+			smartSelectionRules: [],
 		},
+		setShell: vi.fn(),
 		setIde: vi.fn(),
 		setFont: vi.fn(),
 		setConfirmBeforeQuit: vi.fn(),
 		setConfirmBeforeClosingTab: vi.fn(),
+		setDoubleClickAction: vi.fn(),
+		setWordSelectionMode: vi.fn(),
+		setWordSeparators: vi.fn(),
+		setWordSelectionRegex: vi.fn(),
+		setSmartSelectionRules: vi.fn(),
 		isAiChatEnabled: vi.fn().mockReturnValue(false),
 		isAcpConfigured: vi.fn().mockReturnValue(false),
 	},
@@ -49,6 +60,7 @@ vi.mock("../../stores/notifications", () => ({
 					completion: true,
 					warning: true,
 				},
+				sound_presets: {},
 			},
 		},
 		setEnabled: vi.fn(),
@@ -64,8 +76,10 @@ vi.mock("../../stores/ui", () => ({
 		state: {
 			settingsNavWidth: 180,
 			tasksViewPreferences: {},
+			lastSettingsTab: null,
 		},
 		setSettingsNavWidth: vi.fn(),
+		setLastSettingsTab: vi.fn(),
 	},
 }));
 
@@ -197,6 +211,17 @@ describe("SettingsPanel", () => {
 		expect(container.querySelectorAll("kbd").length).toBeGreaterThan(0);
 	});
 
+	it("shows the Smart Selection nav item and its content when active", () => {
+		const { container } = render(() => <SettingsPanel visible={true} onClose={() => {}} />);
+		const navItems = container.querySelectorAll(".navItem");
+		const selectionItem = Array.from(navItems).find((n) => n.textContent === "Smart Selection")!;
+		expect(selectionItem).toBeTruthy();
+		fireEvent.click(selectionItem);
+
+		const headings = Array.from(container.querySelectorAll(".section h3")).map((h) => h.textContent);
+		expect(headings).toEqual(["Behavior", "Word Boundaries", "Smart Selection Rules"]);
+	});
+
 	it("close button calls onClose", () => {
 		const onClose = vi.fn();
 		const { container } = render(() => <SettingsPanel visible={true} onClose={onClose} />);
@@ -250,9 +275,9 @@ describe("SettingsPanel", () => {
 		const { container } = render(() => <SettingsPanel visible={true} onClose={() => {}} />);
 		expect(navGroups(container)).toEqual({
 			Application: ["General", "All settings (Expert)", "Appearance", "Notifications"],
-			Workspace: ["Terminal", "Keyboard Shortcuts", "Git & GitHub"],
+			Workspace: ["Terminal", "Smart Selection", "Keyboard Shortcuts", "Git & GitHub"],
 			AI: ["Agents", "Voice", "Smart Prompts"],
-			Integrations: ["MCP", "Remote Access", "Remote Machines", "Telegram", "Manage plugins"],
+			Integrations: ["MCP", "Remote Access", "Remote Servers", "StreamDock", "Telegram", "Manage plugins"],
 			REPOSITORIES: ["Alpha", "Beta"],
 		});
 	});
@@ -272,20 +297,24 @@ describe("SettingsPanel", () => {
 	});
 
 	it("opens the successor page for the tab keys this reorganization retired", async () => {
-		// services split into MCP / Remote Access / Remote Machines, and providers
-		// became AI Chat; an old tuic://settings?tab=… link must land on a page.
+		// services split into MCP / Remote Access / Remote Machines, providers
+		// became AI Chat, and Remote Machines merged into Remote Servers; an old
+		// tuic://settings?tab=… link must land on a page.
 		vi.mocked(settingsStore.isAiChatEnabled).mockReturnValue(true);
 		mockInvoke.mockImplementation((command: string) => {
 			if (command === "load_config") {
 				return Promise.resolve({ mcp_capabilities: { denied: [], migration_unknown_tools: [] } });
 			}
 			if (command === "load_mcp_upstreams") return Promise.resolve({ servers: [] });
+			// The MCP page now also mounts McpIntegrationsSection.
+			if (command === "list_installed_mcp_integrations") return Promise.resolve([]);
 			return Promise.resolve(undefined);
 		});
 		try {
 			for (const [retired, label] of [
 				["services", "MCP"],
 				["providers", "AI Chat"],
+				["remote-machines", "Remote Servers"],
 			]) {
 				const { container, unmount } = render(() => (
 					<SettingsPanel visible={true} onClose={() => {}} initialTab={retired} />
@@ -364,6 +393,53 @@ describe("SettingsPanel", () => {
 		expect((view.getByLabelText("Setup Script") as HTMLTextAreaElement).value).toBe("");
 		expect((view.getByLabelText("Run Script") as HTMLTextAreaElement).value).toBe("");
 		expect((view.getByLabelText("Archive Script") as HTMLTextAreaElement).value).toBe("");
+	});
+
+	it("fetches list_base_ref_options for the active repo and threads it into RepoWorktreeTab's Branch From dropdown", async () => {
+		mockInvoke.mockImplementation(async (cmd: string) => {
+			if (cmd === "list_base_ref_options") {
+				return [
+					{ name: "main", kind: "local", is_default: true },
+					{ name: "trunk", kind: "local", is_default: false },
+				];
+			}
+			return undefined;
+		});
+
+		const { container } = render(() => (
+			<SettingsPanel visible={true} onClose={() => {}} context={{ kind: "repo", repoPath: "/repo/alpha" }} />
+		));
+
+		expect(mockInvoke).toHaveBeenCalledWith("list_base_ref_options", { repoPath: "/repo/alpha" });
+
+		await waitFor(() => {
+			const select = Array.from(container.querySelectorAll("select")).find((s) =>
+				Array.from(s.options).some((o) => o.value === "trunk"),
+			);
+			expect(select).toBeTruthy();
+		});
+
+		mockInvoke.mockReset().mockResolvedValue(undefined);
+	});
+
+	it("does not crash the panel when list_base_ref_options fails — Branch From just has no dynamic options", async () => {
+		mockInvoke.mockImplementation(async (cmd: string) => {
+			if (cmd === "list_base_ref_options") throw new Error("boom");
+			return undefined;
+		});
+
+		const { container } = render(() => (
+			<SettingsPanel visible={true} onClose={() => {}} context={{ kind: "repo", repoPath: "/repo/alpha" }} />
+		));
+
+		await waitFor(() => {
+			expect(mockInvoke).toHaveBeenCalledWith("list_base_ref_options", { repoPath: "/repo/alpha" });
+		});
+		// Panel still renders normally — the failure doesn't propagate as an unhandled error.
+		const h3 = container.querySelector(".section h3");
+		expect(h3!.textContent).toBe("Repository");
+
+		mockInvoke.mockReset().mockResolvedValue(undefined);
 	});
 
 	it("shows Reset to Defaults button only when repo nav item is active", () => {

@@ -62,7 +62,11 @@ describe("SmartButtonStrip shared controls preserve actions", () => {
 		fireEvent.click(getByRole("button", { name: "Selected default" }));
 		await Promise.resolve();
 		expect(busy).toHaveBeenLastCalledWith(false);
-		expect(execute).toHaveBeenCalledWith(expect.objectContaining({ id: selected.id }), { branch: "feature" });
+		expect(execute).toHaveBeenCalledWith(
+			expect.objectContaining({ id: selected.id }),
+			{ branch: "feature" },
+			"/fixture",
+		);
 	});
 
 	it("runs the prompt its fixed label names, not the last one used", async () => {
@@ -73,7 +77,7 @@ describe("SmartButtonStrip shared controls preserve actions", () => {
 		const { getByRole } = mount({ placement: "pr-popover", label: "Fix CI", defaultPromptId: fixCi.id });
 		fireEvent.click(getByRole("button", { name: "Fix CI" }));
 		await Promise.resolve();
-		expect(execute).toHaveBeenCalledWith(expect.objectContaining({ id: fixCi.id }), undefined);
+		expect(execute).toHaveBeenCalledWith(expect.objectContaining({ id: fixCi.id }), undefined, "/fixture");
 	});
 
 	it("runs the chosen menu item and makes it the next main action", async () => {
@@ -83,7 +87,7 @@ describe("SmartButtonStrip shared controls preserve actions", () => {
 		fireEvent.click(getByTitle("More agent actions"));
 		fireEvent.click(getByRole("button", { name: "Second" }));
 		await Promise.resolve();
-		expect(execute).toHaveBeenCalledWith(expect.objectContaining({ id: chosen.id }), undefined);
+		expect(execute).toHaveBeenCalledWith(expect.objectContaining({ id: chosen.id }), undefined, "/fixture");
 		expect(queryByRole("button", { name: "First" })).toBeNull();
 		expect(getByRole("button", { name: "Second" })).toBeInTheDocument();
 	});
@@ -109,7 +113,7 @@ describe("SmartButtonStrip shared controls preserve actions", () => {
 		await Promise.resolve();
 		expect(autofix).toHaveBeenCalledOnce();
 		expect(execute).toHaveBeenCalledTimes(2);
-		expect(execute).toHaveBeenLastCalledWith(expect.objectContaining({ id: picked.id }), undefined);
+		expect(execute).toHaveBeenLastCalledWith(expect.objectContaining({ id: picked.id }), undefined, "/fixture");
 	});
 
 	it("explains why the main action is disabled instead of showing its description", () => {

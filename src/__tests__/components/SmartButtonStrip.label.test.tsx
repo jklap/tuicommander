@@ -53,6 +53,6 @@ describe("SmartButtonStrip fixed label whose default prompt is unavailable", () 
 		expect(queryByRole("button", { name: "Fix CI" })).toBeNull();
 		fireEvent.click(getByRole("button", { name: "Review prompt" }));
 		await Promise.resolve();
-		expect(execute).toHaveBeenCalledWith(expect.objectContaining({ id: review.id }), undefined);
+		expect(execute).toHaveBeenCalledWith(expect.objectContaining({ id: review.id }), undefined, "/fixture");
 	});
 });

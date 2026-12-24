@@ -18,7 +18,13 @@ vi.mock("../../stores/notifications", () => ({
 	notificationsStore: {
 		state: {
 			isAvailable: true,
-			config: { enabled: true, volume: 0.5, sounds: { question: true, error: true, completion: true, warning: true } },
+			config: {
+				enabled: true,
+				volume: 0.5,
+				sounds: { question: true, error: true, completion: true, warning: true },
+				sound_files: {},
+				sound_presets: {},
+			},
 		},
 		setEnabled: vi.fn(),
 		setVolume: vi.fn(),
@@ -30,8 +36,9 @@ vi.mock("../../stores/notifications", () => ({
 
 vi.mock("../../stores/ui", () => ({
 	uiStore: {
-		state: { settingsNavWidth: 180 },
+		state: { settingsNavWidth: 180, lastSettingsTab: null },
 		setSettingsNavWidth: vi.fn(),
+		setLastSettingsTab: vi.fn(),
 	},
 }));
 
@@ -98,6 +105,7 @@ describe("SettingsPanel — repo context", () => {
 			baseBranch: "automatic",
 			copyIgnoredFiles: false,
 			copyUntrackedFiles: false,
+			warmIgnoredDirectories: null,
 			setupScript: "",
 			runScript: "",
 			archiveScript: "",
@@ -118,6 +126,7 @@ describe("SettingsPanel — repo context", () => {
 			prHideConflicting: null,
 			prHideCiFailing: null,
 			branchLabels: {},
+			copyPaths: [],
 		};
 		vi.mocked(repoSettingsStore.getOrCreate).mockReturnValue(mockSettings);
 	});

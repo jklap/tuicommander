@@ -30,8 +30,10 @@ import { WorktreeManager } from "../../components/WorktreeManager";
 import { appLogger } from "../../stores/appLogger";
 import { githubStore } from "../../stores/github";
 import { repositoriesStore } from "../../stores/repositories";
+import { terminalsStore } from "../../stores/terminals";
 import { worktreeManagerStore } from "../../stores/worktreeManager";
 import type { BranchPrStatus } from "../../types";
+import { makeTerminal } from "../helpers/store";
 
 /** Minimal PR status factory — only override what you need per test */
 function mockPr(
@@ -76,6 +78,9 @@ describe("WorktreeManager", () => {
 		// Clear repos — reset to empty
 		for (const path of Object.keys(repositoriesStore.state.repositories)) {
 			repositoriesStore.remove(path);
+		}
+		for (const id of terminalsStore.getIds()) {
+			terminalsStore.remove(id);
 		}
 	});
 
@@ -455,6 +460,63 @@ describe("WorktreeManager", () => {
 			fireEvent.click(deleteBtn);
 
 			expect(worktreeManagerStore.state.selectedIds.size).toBe(0);
+		});
+
+		it("orders a batch delete safe-first, busy-last", () => {
+			// `onDelete` → `handleRemoveWorkspace` gates each busy workspace behind its
+			// own confirmRemoveBusyWorktree dialog (defaultButton: "cancel") — that
+			// per-item gate is what makes batch delete safe. This only checks that
+			// the uncontroversial (no attached terminal) deletions aren't queued
+			// behind the disruptive prompts for busy ones.
+			repositoriesStore.add({ path: "/repo", displayName: "Repo" });
+			repositoriesStore.setWorkspace("/repo", "feat-busy", { worktreePath: "/repo/.wt/busy" });
+			repositoriesStore.setWorkspace("/repo", "feat-safe", { worktreePath: "/repo/.wt/safe" });
+			const termId = terminalsStore.add(makeTerminal({ name: "T1", cwd: "/repo/.wt/busy" }));
+			repositoriesStore.addTerminalToWorkspace("/repo", "feat-busy", termId);
+
+			worktreeManagerStore.open();
+			worktreeManagerStore.toggleSelect("/repo::feat-busy");
+			worktreeManagerStore.toggleSelect("/repo::feat-safe");
+			const { container } = render(() => <WorktreeManager actions={mockActions} />);
+
+			const deleteBtn = container.querySelector("[class*='batchDeleteBtn']")!;
+			fireEvent.click(deleteBtn);
+
+			expect(mockActions.onDelete).toHaveBeenCalledTimes(2);
+			const order = mockActions.onDelete.mock.calls.map((call) => call[1]);
+			expect(order).toEqual(["feat-safe", "feat-busy"]);
+		});
+
+		it("buckets a branch whose only attached terminal has exited as safe, not busy", () => {
+			// Regression test: branchActivitySummary's isBusy (which this bucketing
+			// is built on) used to be `terminals.length > 0` — any attached id,
+			// including a ghost left behind by an agent-owned terminal that exited
+			// on its own, counted as busy forever. It now excludes ids it can see
+			// have shellState "exited", so a branch like this must bucket safe.
+			repositoriesStore.add({ path: "/repo", displayName: "Repo" });
+			repositoriesStore.setWorkspace("/repo", "feat-exited", { worktreePath: "/repo/.wt/exited" });
+			repositoriesStore.setWorkspace("/repo", "feat-safe", { worktreePath: "/repo/.wt/safe" });
+			const termId = terminalsStore.add(makeTerminal({ name: "T1" }));
+			terminalsStore.update(termId, { shellState: "exited" });
+			repositoriesStore.addTerminalToWorkspace("/repo", "feat-exited", termId);
+
+			worktreeManagerStore.open();
+			worktreeManagerStore.toggleSelect("/repo::feat-exited");
+			worktreeManagerStore.toggleSelect("/repo::feat-safe");
+			const { container } = render(() => <WorktreeManager actions={mockActions} />);
+
+			const deleteBtn = container.querySelector("[class*='batchDeleteBtn']")!;
+			fireEvent.click(deleteBtn);
+
+			// Both safe (safe-first ordering only reorders when at least one item
+			// is actually busy) — order alone isn't proof, so assert directly that
+			// neither delete went through the busy confirmation path by checking
+			// both fired in the same "safe" pass (mockActions.onDelete call count
+			// unaffected by a busy-gate prompt, which this test's mockActions does
+			// not stub a resolution for).
+			expect(mockActions.onDelete).toHaveBeenCalledTimes(2);
+			const order = mockActions.onDelete.mock.calls.map((call) => call[1]);
+			expect(order).toEqual(["feat-exited", "feat-safe"]);
 		});
 
 		it("shows Merge & Archive Selected button when items selected", () => {

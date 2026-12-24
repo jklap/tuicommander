@@ -16,10 +16,11 @@ function toggleFor(container: HTMLElement, text: string): HTMLInputElement {
 	return input;
 }
 
-const TIMESTAMPS = "Show block timestamps";
 const FOLDING = "Block folding";
 const MARKS = "Show scrollbar marks";
 const REFLOW = "Reflow scrollback on resize";
+const BLOCK_MARKS = "Show block marks";
+const PROMPT_MARKS = "Show prompt marks";
 
 /** Every Terminal-section display toggle that defaults on, with the config key
  * it round-trips through and the store field it drives. Driving the shared cases
@@ -27,10 +28,11 @@ const REFLOW = "Reflow scrollback on resize";
  * the three checks — which is how `show_scrollbar_marks` reached the config, the
  * store and a reader while having no control at all. */
 const DEFAULT_ON = [
-	{ label: TIMESTAMPS, key: "show_block_timestamps", field: "showBlockTimestamps" },
 	{ label: FOLDING, key: "block_folding_enabled", field: "blockFoldingEnabled" },
 	{ label: MARKS, key: "show_scrollbar_marks", field: "showScrollbarMarks" },
 	{ label: REFLOW, key: "scrollback_reflow", field: "scrollbackReflow" },
+	{ label: BLOCK_MARKS, key: "show_block_marks", field: "showBlockMarks" },
+	{ label: PROMPT_MARKS, key: "show_prompt_marks", field: "showPromptMarks" },
 ] as const satisfies ReadonlyArray<{ label: string; key: string; field: keyof typeof settingsStore.state }>;
 
 /** Resolve every command the tab's onMount may issue so nothing rejects. */
@@ -71,12 +73,12 @@ describe("TerminalTab block display toggles", () => {
 
 	it("shows the values the config was loaded with", async () => {
 		registerTauriCommand("load_config", () =>
-			recordedConfig({ show_block_timestamps: false, block_folding_enabled: false }),
+			recordedConfig({ show_scrollbar_marks: false, block_folding_enabled: false }),
 		);
 		await settingsStore.hydrate();
 		const { container } = render(() => <TerminalTab />);
 
-		expect(toggleFor(container, TIMESTAMPS).checked).toBe(false);
+		expect(toggleFor(container, MARKS).checked).toBe(false);
 		expect(toggleFor(container, FOLDING).checked).toBe(false);
 	});
 
@@ -126,11 +128,11 @@ describe("TerminalTab block display toggles", () => {
 		// save writes the field, a fresh load_config returns it, the checkbox
 		// comes back off rather than snapping to the `?? true` default.
 		vi.useFakeTimers();
-		registerTauriCommand("load_config", () => recordedConfig({ show_block_timestamps: true }));
+		registerTauriCommand("load_config", () => recordedConfig({ block_folding_enabled: true }));
 		await settingsStore.hydrate();
 
 		const first = render(() => <TerminalTab />);
-		fireEvent.change(toggleFor(first.container, TIMESTAMPS), { target: { checked: false } });
+		fireEvent.change(toggleFor(first.container, FOLDING), { target: { checked: false } });
 		await vi.advanceTimersByTimeAsync(600);
 		const written = savedConfigs()[0];
 		cleanup();
@@ -138,6 +140,6 @@ describe("TerminalTab block display toggles", () => {
 		registerTauriCommand("load_config", () => recordedConfig(written));
 		await settingsStore.hydrate();
 		const { container } = render(() => <TerminalTab />);
-		expect(toggleFor(container, TIMESTAMPS).checked).toBe(false);
+		expect(toggleFor(container, FOLDING).checked).toBe(false);
 	});
 });

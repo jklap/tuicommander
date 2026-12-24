@@ -1,13 +1,15 @@
-import { render } from "@solidjs/testing-library";
+import { fireEvent, render } from "@solidjs/testing-library";
 import { createSignal } from "solid-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { BranchPrStatus } from "../../types";
 import { menuItem, rowsOfferingMenuItem, selectMenuItem } from "../helpers/panelToolbarMenu";
 import { mockInvoke } from "../mocks/tauri";
 
-const { pollRepo, writeClipboard } = vi.hoisted(() => ({
+const { pollRepo, writeClipboard, detailProps } = vi.hoisted(() => ({
 	pollRepo: vi.fn(),
 	writeClipboard: vi.fn().mockResolvedValue(undefined),
+	/** Props of the last rendered PrDetailContent: Approve/Merge live there since the toolbar redesign. */
+	detailProps: { current: null as null | { onApprove?: () => void; onMerge?: () => void } },
 }));
 
 vi.mock("../../stores/github", () => ({
@@ -23,7 +25,10 @@ vi.mock("../../stores/repositories", () => ({
 vi.mock("../../stores/mdTabs", () => ({ mdTabsStore: { addPrDiff: vi.fn() } }));
 vi.mock("../../utils/clipboard", () => ({ writeClipboard }));
 vi.mock("../../components/PrDetailPopover/PrDetailContent", () => ({
-	PrDetailContent: (p: { children?: unknown }) => p.children,
+	PrDetailContent: (p: { children?: unknown; onApprove?: () => void; onMerge?: () => void }) => {
+		detailProps.current = p;
+		return p.children;
+	},
 }));
 vi.mock("../../components/SmartButtonStrip/SmartButtonStrip", () => ({ SmartButtonStrip: () => null }));
 
@@ -124,7 +129,8 @@ describe("PrSection row actions", () => {
 			/>
 		));
 		selectMenuItem(container, "Hide from list");
-		expect(onDismiss).toHaveBeenCalledWith(12);
+		// wip keys dismissal by the whole PR (prKey: base repo + number), not the bare number.
+		expect(onDismiss).toHaveBeenCalledWith(expect.objectContaining({ number: 12, branch: "feat/login" }));
 	});
 
 	it("copy ref writes owner/repo#N", () => {
@@ -247,5 +253,164 @@ describe("PrSection row actions", () => {
 		await vi.waitFor(() => expect(menuItem(container, UPDATE_BRANCH)?.getAttribute("aria-disabled")).toBe("true"));
 		finishSecond();
 		await vi.waitFor(() => expect(rowsOfferingMenuItem(container, UPDATE_BRANCH)).toEqual([]));
+	});
+});
+
+describe("PrSection row actions — baseRepo forwarding", () => {
+	beforeEach(() => {
+		vi.clearAllMocks();
+		mockInvoke.mockReset();
+		mockInvoke.mockResolvedValue(undefined);
+		detailProps.current = null;
+		window.confirm = vi.fn(() => true);
+	});
+	afterEach(() => vi.restoreAllMocks());
+
+	const baseRepoOf = (cmd: string): string | undefined => {
+		const call = mockInvoke.mock.calls.find(([c]) => c === cmd);
+		expect(call, `${cmd} was not invoked`).toBeDefined();
+		return (call?.[1] as { baseRepo?: string } | undefined)?.baseRepo;
+	};
+	const mergeable = (o: Partial<BranchPrStatus> = {}) =>
+		pr({
+			merge_state_status: "CLEAN",
+			review_decision: "APPROVED",
+			merge_commit_allowed: true,
+			squash_merge_allowed: true,
+			rebase_merge_allowed: true,
+			...o,
+		});
+
+	// Catches: updating the wrong repo's PR when a fork and its upstream share a PR number.
+	it.each([
+		["names", "org/hello"],
+		["omits", undefined],
+	])("update branch %s the PR's base repo", (_label, baseRepo) => {
+		const { container } = renderSection(pr({ base_repo: baseRepo }));
+		selectMenuItem(container, UPDATE_BRANCH);
+		expect(baseRepoOf("update_pr_branch")).toBe(baseRepo);
+	});
+
+	// Catches: closing the wrong repo's PR.
+	it.each([
+		["names", "org/hello"],
+		["omits", undefined],
+	])("close %s the PR's base repo", (_label, baseRepo) => {
+		const { container } = renderSection(pr({ base_repo: baseRepo }));
+		selectMenuItem(container, "Close this pull request without merging");
+		expect(baseRepoOf("close_pr")).toBe(baseRepo);
+	});
+
+	// Catches: approving the wrong repo's PR. Approve moved from an inline row button into the
+	// PR detail (main's toolbar redesign); PrSection still owns the handler it passes down.
+	it.each([
+		["names", "org/hello"],
+		["omits", undefined],
+	])("approve %s the PR's base repo", async (_label, baseRepo) => {
+		renderSection(pr({ base_repo: baseRepo, author: "someone" }));
+		detailProps.current?.onApprove?.();
+		await vi.waitFor(() => expect(mockInvoke.mock.calls.some(([c]) => c === "approve_pr")).toBe(true));
+		expect(baseRepoOf("approve_pr")).toBe(baseRepo);
+	});
+
+	// Catches: merging the wrong repo's PR (Merge also lives in the PR detail now).
+	it.each([
+		["names", "org/hello"],
+		["omits", undefined],
+	])("merge %s the PR's base repo", async (_label, baseRepo) => {
+		renderSection(mergeable({ base_repo: baseRepo }));
+		expect(detailProps.current?.onMerge, "a mergeable PR offers Merge").toBeDefined();
+		detailProps.current?.onMerge?.();
+		await vi.waitFor(() => expect(mockInvoke.mock.calls.some(([c]) => c === "merge_pr_via_github")).toBe(true));
+		expect(baseRepoOf("merge_pr_via_github")).toBe(baseRepo);
+	});
+
+	// Catches: showing the diff of the wrong repo's PR, and pinning a diff tab that collides.
+	it("diff names the PR's base repo and keys the tab with it", async () => {
+		mockInvoke.mockResolvedValue({ diff: "d", headSha: "h" });
+		const { mdTabsStore } = await import("../../stores/mdTabs");
+		const { container } = renderSection(pr({ base_repo: "org/hello" }));
+		fireEvent.click(toolbarButton(container, "Diff"));
+		await vi.waitFor(() => expect(mdTabsStore.addPrDiff).toHaveBeenCalled());
+		expect(baseRepoOf("get_pr_diff")).toBe("org/hello");
+		expect(mdTabsStore.addPrDiff).toHaveBeenCalledWith("/repo", 12, "Fix login", "d", "h", "org/hello");
+	});
+
+	it("diff sends no baseRepo when the PR has none", async () => {
+		mockInvoke.mockResolvedValue({ diff: "d", headSha: "h" });
+		const { container } = renderSection(pr());
+		fireEvent.click(toolbarButton(container, "Diff"));
+		await vi.waitFor(() => expect(mockInvoke.mock.calls.some(([c]) => c === "get_pr_diff")).toBe(true));
+		expect(baseRepoOf("get_pr_diff")).toBeUndefined();
+	});
+});
+
+/** A fixed toolbar button (UI v3 PanelToolbar) of the expanded row, by its visible label. */
+function toolbarButton(container: HTMLElement, label: string): HTMLButtonElement {
+	const found = Array.from(container.querySelectorAll<HTMLButtonElement>("button")).find(
+		(b) => b.textContent?.trim() === label,
+	);
+	if (!found) throw new Error(`no "${label}" toolbar button`);
+	return found;
+}
+
+describe("PrSection — PRs sharing a number across repositories", () => {
+	beforeEach(() => {
+		vi.clearAllMocks();
+		mockInvoke.mockReset();
+		mockInvoke.mockResolvedValue(undefined);
+	});
+	afterEach(() => vi.restoreAllMocks());
+
+	const fork = pr({ branch: "feat/fork", base_repo: "fork/api" });
+	const upstream = pr({ branch: "feat/up", base_repo: "upstream/api", head_ref_oid: "headsha2" });
+	const renderPair = () => {
+		const [key, setKey] = createSignal<string | null>(fork.branch);
+		const view = render(() => (
+			<PrSection
+				title="PRs"
+				prs={[fork, upstream]}
+				repoPath="/repo"
+				collapsed={false}
+				onToggleCollapsed={vi.fn()}
+				expandedKey={key()}
+				onToggleExpanded={vi.fn()}
+				activeKey={null}
+				dismissedCount={0}
+				onDismiss={vi.fn()}
+				onShowDismissed={vi.fn()}
+				onCheckout={vi.fn()}
+				onMerged={vi.fn()}
+			/>
+		));
+		return { ...view, setKey };
+	};
+
+	// Catches: busy state keyed by bare number, so fork #12 in flight disables upstream #12.
+	it("busy state of one PR does not disable the same-numbered PR", async () => {
+		let finish: (v?: unknown) => void = () => {};
+		mockInvoke.mockImplementationOnce(
+			() =>
+				new Promise((resolve) => {
+					finish = resolve;
+				}),
+		);
+		const { container, setKey } = renderPair();
+		selectMenuItem(container, UPDATE_BRANCH);
+		await vi.waitFor(() => expect(menuItem(container, UPDATE_BRANCH)?.getAttribute("aria-disabled")).toBe("true"));
+		setKey(upstream.branch);
+		await vi.waitFor(() => expect(rowsOfferingMenuItem(container, UPDATE_BRANCH)).toEqual([0]));
+		expect(menuItem(container, UPDATE_BRANCH)?.getAttribute("aria-disabled")).not.toBe("true");
+		finish();
+	});
+
+	// Catches: row error keyed by bare number, so fork #12's failure prints under upstream #12.
+	it("a row error of one PR is not shown on the same-numbered PR", async () => {
+		mockInvoke.mockRejectedValueOnce(new Error("boom"));
+		const { container, setKey } = renderPair();
+		selectMenuItem(container, UPDATE_BRANCH);
+		await vi.waitFor(() => expect(container.textContent).toContain("boom"));
+		setKey(upstream.branch);
+		await vi.waitFor(() => expect(container.textContent).not.toContain("boom"));
 	});
 });

@@ -26,7 +26,9 @@ vi.mock("../../stores/ui", async () => {
 vi.mock("../../stores/settings", () => ({
 	settingsStore: { isAiChatEnabled: () => true, state: { suggestFollowups: false } },
 }));
-vi.mock("../../stores/globalWorkspace", () => ({ globalWorkspaceStore: { isActive: () => false } }));
+vi.mock("../../stores/globalWorkspace", () => ({
+	globalWorkspaceStore: { isActive: () => false, isManualWorkspaceActive: () => false },
+}));
 vi.mock("../../stores/diffTabs", () => ({
 	diffTabsStore: { add: () => {}, getIds: () => [], state: { activeId: null } },
 }));
@@ -40,7 +42,11 @@ vi.mock("../../stores/repositories", () => ({ repositoriesStore: { getRepoPathFo
 vi.mock("../../stores/terminals", () => ({
 	terminalsStore: {
 		getIds: () => ["terminal-1"],
+		onRemove: () => () => {},
 		get: () => ({ cwd: "/repo" }),
+		// The suggest-overlay container is always mounted (no longer gated on
+		// settingsStore.state.suggestFollowups), so it reads the active terminal.
+		getActive: () => undefined,
 		isDetached: () => false,
 		state: { activeId: "terminal-1" },
 	},
