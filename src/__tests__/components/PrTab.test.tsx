@@ -56,6 +56,7 @@ import { createSignal } from "solid-js";
 import { PrTab, type ReviewPrFn } from "../../components/GitPanel/PrTab";
 import { PrStateBadge } from "../../components/Sidebar/PrStateBadge";
 import { githubStore } from "../../stores/github";
+import { mdTabsStore } from "../../stores/mdTabs";
 import { prTabStore } from "../../stores/prTab";
 import type { BranchPrStatus } from "../../types";
 
@@ -1058,6 +1059,61 @@ describe("PrTab", () => {
 			const { container } = render(() => <PrDetailTab {...defaultProps} />);
 			const btn = container.querySelector("[data-testid='pr-merge']");
 			expect(btn?.textContent).toBe("Rebase & Merge");
+		});
+	});
+
+	describe("the PR's base repo reaches the backend", () => {
+		const openPr = prFixture({
+			title: "Feature",
+			url: "https://github.com/org/hello/pull/42",
+			head_ref_oid: "abc",
+			base_ref_name: "main",
+			review_decision: "APPROVED",
+			mergeable: "MERGEABLE",
+			merge_state_status: "CLEAN",
+			merge_commit_allowed: true,
+			squash_merge_allowed: true,
+			rebase_merge_allowed: true,
+		});
+		const baseRepoOf = async (cmd: string): Promise<unknown> => {
+			const find = () => mockInvoke.mock.calls.find((c: unknown[]) => c[0] === cmd);
+			await waitFor(() => expect(find(), `${cmd} was not invoked`).toBeDefined());
+			return ((find() as unknown[])[1] as { baseRepo?: string }).baseRepo;
+		};
+
+		beforeEach(() => {
+			repoSettingsStore.getOrCreate("/repo", "Repo");
+			repoSettingsStore.update("/repo", { prMergeStrategy: "merge" });
+			mockInvoke.mockImplementation(async (cmd: string) => {
+				if (cmd === "get_pr_diff") return { diff: "", headSha: "abc" };
+				if (cmd === "merge_pr_via_github") return "sha123";
+				return {};
+			});
+		});
+
+		// Catches: merging the wrong repo's PR when a fork and its upstream share a number.
+		it.each([
+			["with", "org/hello"],
+			["without", undefined],
+		])("merge %s base_repo", async (_label, baseRepo) => {
+			mockGetBranchPrData.mockReturnValue({ ...openPr, base_repo: baseRepo });
+			const { container } = render(() => <PrDetailTab {...defaultProps} />);
+			fireEvent.click(container.querySelector("[data-testid='pr-merge']") as HTMLButtonElement);
+			expect(await baseRepoOf("merge_pr_via_github")).toBe(baseRepo);
+		});
+
+		// Catches: showing (and pinning a review to) the wrong repo's diff.
+		it.each([
+			["with", "org/hello"],
+			["without", undefined],
+		])("view diff %s base_repo", async (_label, baseRepo) => {
+			const addPrDiff = vi.spyOn(mdTabsStore, "addPrDiff").mockReturnValue("pr-diff");
+			mockGetBranchPrData.mockReturnValue({ ...openPr, base_repo: baseRepo });
+			const { container } = render(() => <PrDetailTab {...defaultProps} />);
+			// "View Diff" is only the Diff toolbar action's tooltip.
+			fireEvent.click(container.querySelector("[data-tooltip='View Diff']") as HTMLButtonElement);
+			expect(await baseRepoOf("get_pr_diff")).toBe(baseRepo);
+			await waitFor(() => expect(addPrDiff).toHaveBeenCalledWith("/repo", 42, "Feature", "", "abc", baseRepo));
 		});
 	});
 });
