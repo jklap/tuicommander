@@ -42,7 +42,7 @@ skipped` is a **complete** result for what an unattended run can execute.
 | Benchmark | `bench_chunk_path_replay`, `tunnels::audit::tests::bulk_insert_performance`, `mcp_http::ws_compression::measurement::level_six_is_the_knee_of_the_curve` |
 
 The per-category counts are deliberately not written down — see "Never assert
-the skip count" below. On 2026-09-21 the three categories held 12, 4 and 3.
+the skip count" below.
 
 **`dump_committed_tcap_fixture_event_sequences_744` is not a pass/fail test.** It
 is an evidence-capture harness for story 744-138c and the comment above it says
@@ -53,12 +53,12 @@ attributes in the source happens to give the right answer for the wrong reason �
 it counts one mechanism and cannot see the other two. This does discriminate:
 
 ```
-cargo nextest list --lib --run-ignored all   ->  4851
-cargo nextest list --lib                     ->  4832
+cargo nextest list --lib --run-ignored all   ->  <n>
+cargo nextest list --lib                     ->  <m>
 ```
 
-The delta is the skip count and the set difference *is* those names (19 on
-2026-09-21). A `cfg`-excluded test
+The delta is the skip count and the set difference *is* those names.
+A `cfg`-excluded test
 is absent from **both** lists, so the delta would not close if any were excluded
 that way; a filtered skip would move the second number alone.
 `--run-ignored ignored-only` is stronger still: it lists the set instead of
@@ -309,7 +309,7 @@ To debug the WebView in a release build, temporarily add `"devtools"` to the tau
 
 `make build`/`make build-dmg` auto-disable updater-artifact signing (`createUpdaterArtifacts`) when `TAURI_SIGNING_PRIVATE_KEY` is unset, so local/dev builds don't fail; CI/release builds set the key and get signed artifacts. Calling `pnpm tauri build` directly (bypassing Make) does **not** get this override and will fail locally without the key.
 
-**`target/debug/incremental` can silently grow to 10+ GB over a long session of repeated rebuilds and fill the disk, producing a failure that looks like a toolchain/compiler bug, not a disk-space problem.** Confirmed 2026-09-15: a `cargo test --doc` failed with `rustc-LLVM ERROR: IO failure on output stream: No space left on device` and `could not compile ... (lib)` — the actual cause was `target/debug/incremental` alone at 13 GB, on a disk down to ~300 MiB free after a long multi-phase Rust implementation session. `rm -rf target/debug/incremental` is safe (purely a recompile-speed cache; the next build is just slower, not a full from-scratch rebuild of everything) and immediately unblocked the build. `df -h /` before assuming a compiler regression if you see an IO-failure-shaped error mid-build with no code change that plausibly explains it; `du -sh target/debug/incremental` to confirm before deleting.
+**`target/debug/incremental` can silently grow to 10+ GB over a long session of repeated rebuilds and fill the disk, producing a failure that looks like a toolchain/compiler bug, not a disk-space problem.** Confirmed 2026-09-15: a `cargo test --doc` failed with `rustc-LLVM ERROR: IO failure on output stream: No space left on device` and `could not compile ... (lib)` — the actual cause was `target/debug/incremental` alone at 13 GB, on a disk down to ~300 MiB free after a long multi-phase Rust implementation session. Ask before running `rm -rf target/debug/incremental`; it loses nothing but speed (purely a recompile-speed cache; the next build is just slower, not a full from-scratch rebuild of everything) and immediately unblocked the build. `df -h /` before assuming a compiler regression if you see an IO-failure-shaped error mid-build with no code change that plausibly explains it; `du -sh target/debug/incremental` to confirm before deleting.
 
 ## Dev Hot Reload
 
@@ -325,7 +325,7 @@ Never silently ship a Rust edit expecting hot reload — it will look like your 
 
 ## Cross-Platform
 
-Targets macOS, Windows, Linux. Use Cmd/Ctrl abstractions, Tauri cross-platform primitives. Test in release mode (`cargo tauri build`) — release builds lack shell PATH and env vars.
+Targets macOS, Windows, Linux. Use Cmd/Ctrl abstractions, Tauri cross-platform primitives. Test in release mode (`make build`) — release builds lack shell PATH and env vars.
 
 **A Windows checkout needs `git config core.autocrlf false`** (CI sets it globally before checkout). Git for Windows otherwise rewrites every file to CRLF, and the suite compares bytes it wrote itself against bytes git handed back, and reads its own source to check route and boot invariants — both assert on different content under the default.
 

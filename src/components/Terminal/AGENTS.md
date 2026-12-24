@@ -140,11 +140,10 @@ as environment variables instead and restricts its one typed mode to the shells 
 
 The bit layout is defined **once**, in `crates/tuic-terminal`'s `terminal_grid.rs`
 `serialize_dirty_rows` doc comment (backend). Any bit added there MUST be mirrored in
-`canvasTerminalUtils.ts::decodeBinaryFrame` (this directory) AND in
-`docs/frontend/canvas-terminal-audit.md`'s bit-layout paragraph, not just the two code
-sites — three separate bugs (the DECCKM `app_cursor` bit, the DECSCUSR `cursor_steady`
-bit, and a stale scrollbar-visibility condition next to them) have traced back to that
-three-way split staying out of sync. Full backend-side rationale:
+`canvasTerminalUtils.ts::decodeBinaryFrame` (this directory). Three separate
+bugs (the DECCKM `app_cursor` bit, the DECSCUSR `cursor_steady` bit, and a stale
+scrollbar-visibility condition next to them) came from the two sites drifting apart.
+Full backend-side rationale:
 `src-tauri/AGENTS.md`.
 
 ## Command Blocks — Frontend Consumer Rules

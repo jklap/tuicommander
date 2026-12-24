@@ -17,7 +17,7 @@ Directory-specific rules that don't belong here:
 - **Plugin dashboards MUST follow [`docs/plugins-style.md`](../docs/plugins-style.md)** — use the shared `.dashboard`/`.dash-*` classes from `PLUGIN_BASE_CSS`, never hand-roll inline layout CSS. The built-in Claude Usage dashboard is the reference.
 - Icons: monochrome inline SVGs with `fill="currentColor"` — never emoji.
 - Take a screenshot after EVERY visual/CSS/layout change to verify rendering.
-- **The canvas-terminal frame protocol's bit layout** (`terminal_grid.rs`'s `serialize_dirty_rows`, mirrored in `canvasTerminalUtils.ts::decodeBinaryFrame` and `docs/frontend/canvas-terminal-audit.md`) — see `src/components/Terminal/AGENTS.md` for the three-way-sync rule and why it broke three times.
+- **The canvas-terminal frame protocol's bit layout** (`terminal_grid.rs`'s `serialize_dirty_rows`, mirrored in `canvasTerminalUtils.ts::decodeBinaryFrame`) — see `src/components/Terminal/AGENTS.md` for the sync rule.
 
 ## Global Focus/Keyboard Handlers Must Check `anyModalOpen()`
 

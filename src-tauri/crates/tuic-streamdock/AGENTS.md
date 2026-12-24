@@ -29,7 +29,7 @@ firmware; it wasn't, twice.
 
 ## Testing this crate alone
 
-`cargo nextest run -p tuic-streamdock` (69 tests as of this writing — device
+`cargo nextest run -p tuic-streamdock` (device
 model bijection, protocol/gesture logic, render determinism, policy eviction
 rules, LED aggregation — all pure/unit, no hardware needed). `cargo clippy -p
 tuic-streamdock --release -- -D warnings` (workspace turns on

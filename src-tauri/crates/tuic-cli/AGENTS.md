@@ -14,7 +14,7 @@ production, an in-memory `FakeBackend` in `src/tmux/mod.rs`'s tests).
 
 ## Testing this crate alone
 
-`cargo nextest run -p tuic-cli` (111 tests as of this writing: pure parser/
+`cargo nextest run -p tuic-cli` (pure parser/
 format/target tests, an in-memory-backend integration suite in `tmux/mod.rs`
 that drives the whole parse→execute pipeline, `ipc.rs`'s mock-socket tests, and
 `cmd_alias`'s tempdir-based tests).
@@ -201,7 +201,7 @@ reference to it survived. Because `tuic-cli` is a workspace member, this
 broke `cargo test`/`cargo nextest run --workspace` for the **entire**
 workspace (every other crate too), not just this one — `cargo check`/`cargo
 build` were unaffected since the bad import only lives inside `#[cfg(test)]`.
-Fixed by deleting the dead name from the `use` list; all 157 of this crate's
+Fixed by deleting the dead name from the `use` list; all of this crate's
 own tests still pass. If `cargo nextest run --workspace` fails with
 `unresolved import` naming a `tuic-cli` test-only symbol again, check `git
 blame` on the `use` line before assuming a new regression — this exact shape

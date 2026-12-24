@@ -19,7 +19,7 @@ with an actionable message rather than failing silently.
 
 ## Testing this crate alone
 
-`cargo nextest run -p tuic-hook` (56 tests as of this writing). `cargo build
+`cargo nextest run -p tuic-hook`. `cargo build
 --package tuic-hook && cargo nextest run -p tuicommander agent_hook::` for the
 generator-side golden tests that depend on it.
 
@@ -47,8 +47,8 @@ one-process-per-test default currently masks this, but don't rely on that).
    two commits before either doc caught up — don't repeat that.
 4. If the event is Claude-specific, note in both docs whether Gemini/Grok/Codex
    could plausibly send the same `hook_event_name` — derivation matching is a
-   bare string lookup with no per-agent scope (see `todo.md`'s "DERIVATIONS
-   lookup is not scoped per agent" entry).
+   bare string lookup with no per-agent scope (a DERIVATIONS
+   lookup is not scoped per agent).
 
 ## Extending an existing event's scrape set (not just adding a new event)
 
